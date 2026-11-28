@@ -50,6 +50,21 @@ size_t strlen(const char *s)
 static int _errno_val = 0;
 int *__errno(void) { return &_errno_val; }
 
-/* Math via compiler builtins — no libm needed */
-float  sqrtf(float x)  { return __builtin_sqrtf(x); }
-double sqrt(double x)  { return __builtin_sqrt(x);  }
+/* Square root as the AArch64 FSQRT instruction; negative input gives NaN.
+ * Not __builtin_sqrtf: with errno semantics GCC lowers it to a call to
+ * sqrtf, i.e. to this function. At -O0 that recursed until the stack
+ * overwrote the image; at -O2 it looped forever on negative or NaN
+ * input (#147). */
+float sqrtf(float x)
+{
+    float r;
+    __asm__("fsqrt %s0, %s1" : "=w"(r) : "w"(x));
+    return r;
+}
+
+double sqrt(double x)
+{
+    double r;
+    __asm__("fsqrt %d0, %d1" : "=w"(r) : "w"(x));
+    return r;
+}

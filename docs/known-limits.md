@@ -19,11 +19,6 @@ target has run on flight hardware.
 - **Thermal input is host-sim only.** `obc_temperature_raw` and
   `thermal_valid` in the sensor frame drive `obc_temperature` in the host and
   aarch64 sims. Every other target ignores them.
-- **ZynqMP stops answering in NOMINAL with valid attitude sensors.**
-  `renode/test_nominal_aocs_zynqmp.py` passes steps 1 to 3 (STANDBY, then
-  SAFE, then NOMINAL by TC(8,1)), then gets no actuator frame in steps 4 and
-  5. A ping sent after that gets no reply. Seen on 2026-11-16 and again on
-  2026-11-22 ([#147](https://github.com/lipofefeyt/openobsw/issues/147)).
 - **MSP430 does not speak wire protocol v4.** It reads and writes
   length-prefixed packets with no type bytes and no end-of-tick marker; see
   [MSP430 framing](icd.md#msp430-framing). Its evidence is one bench run on a

@@ -194,8 +194,9 @@ renode renode/zynqmp_obsw.resc        # terminal 1
 python3 renode/test_ping_zynqmp.py    # terminal 2: TM(1,1) + TM(17,2) + TM(1,7)
 ```
 
-OpenSVF can connect to the same socket. Closed-loop AOCS on ZynqMP does not
-work yet: the target stops answering in NOMINAL (#147).
+OpenSVF can connect to the same socket. `renode/test_nominal_aocs_zynqmp.py`
+checks the NOMINAL AOCS loop (PD on star tracker and gyro); B-dot in SAFE is
+not tested on ZynqMP.
 
 ### STM32H750 (WeAct board, ST-Link V2)
 

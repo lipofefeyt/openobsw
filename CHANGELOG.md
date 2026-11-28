@@ -8,6 +8,13 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **ZynqMP no longer hangs in NOMINAL** (#147). `sqrtf()` in
+  `src/platform/zynqmp/libc_shim.c` was `__builtin_sqrtf()`, which GCC
+  lowers to a call to `sqrtf`, that is, to itself. Unoptimised builds
+  recursed until the stack overwrote the image on the first NOMINAL tick;
+  optimised builds (the CI artifact) would loop forever on a negative
+  argument. `sqrtf()` and `sqrt()` now use the `fsqrt` instruction.
+  `renode/test_nominal_aocs_zynqmp.py` passes steps 1 to 5 with both builds.
 - **`contrib/svf_protocol`: `svf_init()` prints the start-up banner.** It
   had a TODO body, so OpenSVF logged "no obsw_sim start-up banner" and did
   not check the wire protocol version. The banner goes through a new

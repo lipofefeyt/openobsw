@@ -139,7 +139,7 @@ Under Renode, a target's UART is a TCP socket on port 3456, which OpenSVF
 |---|---|---|---|
 | STM32H7 FreeRTOS | yes | yes | no: sensor frames are dropped (#54) |
 | STM32H7 superloop | yes (S17, S20 only) | no | no |
-| ZynqMP | yes (S8, S17) | no | no: stops answering in NOMINAL (#147) |
+| ZynqMP | yes (S8, S17) | no | partial: NOMINAL PD tested, B-dot in SAFE not |
 
 The full matrix, with the evidence for each cell, is on the
 [Targets](targets.md) page.
