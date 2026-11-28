@@ -13,6 +13,10 @@ README roadmap. Releases before v0.16 are described on the
   not check the wire protocol version. The banner goes through a new
   platform hook, `svf_io_debug()`: stderr in `platform/linux_stdio.c`, the
   UART in `platform/zynqmp_uart.c`.
+- **CI: the ZynqMP toolchain install no longer fails on one bad download**
+  (#144). The `build-zynqmp` job caches the Arm aarch64-none-elf 12.3.rel1
+  toolchain, retries the download, and checks it against a pinned SHA-256,
+  as the MSP430 job already does.
 
 ## [v0.20] - Documentation
 

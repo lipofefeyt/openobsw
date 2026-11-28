@@ -109,3 +109,5 @@ target has run on flight hardware.
 - **OpenSVF's "Renode ZynqMP system test" CI job can pass without testing
   anything.** It skips its steps when it does not find the openobsw ZynqMP
   binary artifact ([#144](https://github.com/lipofefeyt/openobsw/issues/144)).
+  Since #144 the openobsw job caches, retries and checks its toolchain
+  download, so the artifact is missing less often, but a skip still passes.

@@ -341,6 +341,12 @@ jobs:
     name: ZynqMP bare-metal binary
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
+    env:
+      ARM_TC: arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-elf
+      ARM_TC_DIR: /opt/arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-elf
+      ARM_TC_URL: https://developer.arm.com/-/media/Files/downloads/gnu/12.3.rel1/binrel
+      # Same value as Arm's published .sha256asc for this file
+      ARM_TC_SHA256: 382c8c786285e415bc0ff4df463e101f76d6f69a894b03f132368147c37f0ba7
 
     steps:
       - name: Checkout
@@ -349,15 +355,30 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build python3-pip wget
+          sudo apt-get install -y cmake ninja-build python3-pip
           pip install pydantic pyyaml --break-system-packages
           pip install -e srdb/ --break-system-packages
 
+      - name: Cache aarch64-none-elf toolchain
+        id: arm-tc-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.ARM_TC_DIR }}
+          key: ${{ env.ARM_TC }}-${{ env.ARM_TC_SHA256 }}
+
+      # Arm toolchain, pinned by SHA-256; retried because the download
+      # failed three times on 2026-11-16 (#144)
       - name: Install aarch64-none-elf toolchain
+        if: steps.arm-tc-cache.outputs.cache-hit != 'true'
         run: |
-          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/12.3.rel1/binrel/arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-elf.tar.xz
-          tar -xf arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-elf.tar.xz -C /tmp
-          echo "/tmp/arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-elf/bin" >> $GITHUB_PATH
+          curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors \
+            -o "/tmp/$ARM_TC.tar.xz" "$ARM_TC_URL/$ARM_TC.tar.xz"
+          echo "$ARM_TC_SHA256  /tmp/$ARM_TC.tar.xz" | sha256sum -c -
+          sudo tar -xf "/tmp/$ARM_TC.tar.xz" -C /opt
+          rm "/tmp/$ARM_TC.tar.xz"
+
+      - name: Add toolchain to PATH
+        run: echo "$ARM_TC_DIR/bin" >> "$GITHUB_PATH"
 
       - name: Verify toolchain
         run: aarch64-none-elf-gcc --version
