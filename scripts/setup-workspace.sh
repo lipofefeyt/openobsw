@@ -67,9 +67,12 @@ fi
 # ------------------------------------------------------------------ #
 step "2/6 aarch64-none-elf toolchain"
 ARM_DIR=/opt/arm-gnu-toolchain
+# Same pin as the build-zynqmp CI job (Arm's published .sha256asc)
+ARM_SHA256=382c8c786285e415bc0ff4df463e101f76d6f69a894b03f132368147c37f0ba7
 if [ ! -x "$ARM_DIR/bin/aarch64-none-elf-gcc" ]; then
     fetch https://developer.arm.com/-/media/Files/downloads/gnu/12.3.rel1/binrel/arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-elf.tar.xz \
         /tmp/aarch64-none-elf.tar.xz
+    echo "$ARM_SHA256  /tmp/aarch64-none-elf.tar.xz" | sha256sum -c -
     sudo mkdir -p "$ARM_DIR"
     sudo tar -xf /tmp/aarch64-none-elf.tar.xz -C "$ARM_DIR" --strip-components=1
     rm /tmp/aarch64-none-elf.tar.xz
