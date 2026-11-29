@@ -8,6 +8,11 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
+  and always exited 0, also when nothing answered. It now uses
+  `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
+  TM(1,1), TM(17,2) and TM(1,7), and exits 1 if any is missing or Renode is
+  not reachable.
 - **ZynqMP start-up: aligned stack, fatal exceptions reported** (#160).
   `startup.S` set SP to `0x0FFFFFFF`, which is not 16-byte aligned; it now
   uses `__stack_top` (`0x10000000`) from `zynqmp.ld`. A vector table is
@@ -89,6 +94,11 @@ needs no change to move its pin to this tag.
 
 ### Fixed
 
+- **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
+  and always exited 0, also when nothing answered. It now uses
+  `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
+  TM(1,1), TM(17,2) and TM(1,7), and exits 1 if any is missing or Renode is
+  not reachable.
 - `renode/test_ping_stm32h7.py` parses through a leading end-of-tick byte
   and fails when TM(1,1), TM(17,2) or TM(1,7) is missing; it passed with 0
   packets before (#114). TCs confirmed on both STM32H7 images in Renode
@@ -159,6 +169,11 @@ page of this release. New issues from the documentation work: #147 to #153.
 
 ### Fixed
 
+- **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
+  and always exited 0, also when nothing answered. It now uses
+  `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
+  TM(1,1), TM(17,2) and TM(1,7), and exits 1 if any is missing or Renode is
+  not reachable.
 - The 4-byte time field of every TM packet was always zero: each service
   context has a `timestamp` the caller is meant to keep current, and no
   target did. The host sim and the STM32H7 FreeRTOS tasks now stamp it with
@@ -222,6 +237,11 @@ page of this release. New issues from the documentation work: #147 to #153.
 
 ### Fixed
 
+- **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
+  and always exited 0, also when nothing answered. It now uses
+  `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
+  TM(1,1), TM(17,2) and TM(1,7), and exits 1 if any is missing or Renode is
+  not reachable.
 - Boot-time HK sets did not match their SRDB layout, so the generated XTCE
   mis-decoded them: `nominal_hk` (SID 1) and `fdir_hk` (SID 2) on the host
   sim and MSP430, and the first `fdir_hk` field on STM32H7 FreeRTOS (sent as
@@ -257,6 +277,11 @@ page of this release. New issues from the documentation work: #147 to #153.
 
 ### Fixed
 
+- **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
+  and always exited 0, also when nothing answered. It now uses
+  `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
+  TM(1,1), TM(17,2) and TM(1,7), and exits 1 if any is missing or Renode is
+  not reachable.
 - TC(8,1) with an argument length larger than the TC carries was passed to
   the function callback; it is now rejected with TM(1,2) `0x0005`.
 - Malformed user data in S3 enable/disable, S8 and S20 now reports `0x0005`
@@ -320,6 +345,11 @@ what each build does.
 
 ### Fixed
 
+- **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
+  and always exited 0, also when nothing answered. It now uses
+  `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
+  TM(1,1), TM(17,2) and TM(1,7), and exits 1 if any is missing or Renode is
+  not reachable.
 - TC(6,2) could read up to 64 KB past the end of the TC buffer.
 - PUS task stack on FreeRTOS raised to 4 KB so a full TC(6,9) dump fits.
 - ADCS error-quaternion sign; Renode PUS gate offsets and EOT parsing;
