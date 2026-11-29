@@ -8,6 +8,13 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **ZynqMP start-up: aligned stack, fatal exceptions reported** (#160).
+  `startup.S` set SP to `0x0FFFFFFF`, which is not 16-byte aligned; it now
+  uses `__stack_top` (`0x10000000`) from `zynqmp.ld`. A vector table is
+  installed at the starting exception level: any exception prints
+  `[OBSW] FATAL: exception vector N ESR=... ELR=... FAR=...` on the UART,
+  from its own stack in `.bss`, and halts. Before, an exception branched to
+  empty memory at `0x200` and the target went silent.
 - **ZynqMP no longer hangs in NOMINAL** (#147). `sqrtf()` in
   `src/platform/zynqmp/libc_shim.c` was `__builtin_sqrtf()`, which GCC
   lowers to a call to `sqrtf`, that is, to itself. Unoptimised builds

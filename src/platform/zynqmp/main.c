@@ -66,6 +66,49 @@ static void write_sync(void)
     uart_putc(OBSW_SYNC_BYTE);
 }
 
+/* ------------------------------------------------------------------ */
+/* Fatal exception report (called from the vectors in startup.S)       */
+/* ------------------------------------------------------------------ */
+
+void zynqmp_exception(uint64_t vector, uint64_t esr, uint64_t elr, uint64_t far);
+
+static void uart_write_str(const char *s)
+{
+    obsw_uart_ops.write((const uint8_t *)s, (uint16_t)strlen(s), obsw_uart_ops.ctx);
+}
+
+static void uart_write_hex(uint64_t v, unsigned digits)
+{
+    static const char hex[] = "0123456789abcdef";
+    char buf[18];
+    unsigned n = 0;
+
+    buf[n++] = '0';
+    buf[n++] = 'x';
+    while (digits-- > 0U)
+        buf[n++] = hex[(v >> (4U * digits)) & 0xFU];
+    obsw_uart_ops.write((const uint8_t *)buf, (uint16_t)n, obsw_uart_ops.ctx);
+}
+
+/**
+ * Report an exception as one text line, then return to the halt loop in
+ * startup.S. Every exception is fatal on this target. vector is the
+ * table entry (0 to 15: groups of four for current EL with SP0, current
+ * EL with SPx, lower EL AArch64, lower EL AArch32; sync, IRQ, FIQ, SError).
+ */
+void zynqmp_exception(uint64_t vector, uint64_t esr, uint64_t elr, uint64_t far)
+{
+    uart_write_str("\r\n[OBSW] FATAL: exception vector ");
+    uart_write_hex(vector, 1U);
+    uart_write_str(" ESR=");
+    uart_write_hex(esr, 8U);
+    uart_write_str(" ELR=");
+    uart_write_hex(elr, 16U);
+    uart_write_str(" FAR=");
+    uart_write_hex(far, 16U);
+    uart_write_str("\r\n");
+}
+
 static uint8_t read_frame(uint8_t *buf, uint16_t bufsize, uint16_t *out_len)
 {
     uint8_t type, hi, lo;
