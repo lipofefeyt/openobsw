@@ -201,8 +201,11 @@ unknown TC is reported as mode-gated.
 Fixed-size power-of-two ring buffer for outgoing TM packets. PUS services
 enqueue; the target main loop (or the FreeRTOS TMTC task) dequeues and sends.
 Sized at compile time with `OBSW_TM_STORE_SLOTS` (default 32) and
-`OBSW_TM_MAX_PACKET_LEN` (default 1024 bytes). It is not safe for concurrent
-writers; see [Known limits](known-limits.md#stm32h7-freertos).
+`OBSW_TM_MAX_PACKET_LEN` (default 1024 bytes). A store shared by several
+tasks gets a lock with `obsw_tm_store_set_lock`: a lock/unlock pair, which
+must nest, around every enqueue and dequeue (OBSW-SRS-052). The STM32H7
+FreeRTOS build passes a critical section; the other targets are
+single-threaded and pass none.
 
 ### `hal/io`: platform I/O vtable
 

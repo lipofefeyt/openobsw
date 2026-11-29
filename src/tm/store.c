@@ -6,9 +6,38 @@ int obsw_tm_store_init(obsw_tm_store_t *s)
     if (!s) {
         return OBSW_TM_ERR_NULL;
     }
-    s->head = 0;
-    s->tail = 0;
+    s->head     = 0;
+    s->tail     = 0;
+    s->lock     = NULL;
+    s->unlock   = NULL;
+    s->lock_ctx = NULL;
     return OBSW_TM_OK;
+}
+
+int obsw_tm_store_set_lock(obsw_tm_store_t *s, obsw_tm_store_lock_fn lock,
+                           obsw_tm_store_lock_fn unlock, void *ctx)
+{
+    if (!s || ((lock == NULL) != (unlock == NULL))) {
+        return OBSW_TM_ERR_NULL;
+    }
+    s->lock     = lock;
+    s->unlock   = unlock;
+    s->lock_ctx = ctx;
+    return OBSW_TM_OK;
+}
+
+static void store_lock(const obsw_tm_store_t *s)
+{
+    if (s->lock != NULL) {
+        s->lock(s->lock_ctx);
+    }
+}
+
+static void store_unlock(const obsw_tm_store_t *s)
+{
+    if (s->unlock != NULL) {
+        s->unlock(s->lock_ctx);
+    }
 }
 
 static size_t next_slot(size_t idx)
@@ -24,14 +53,20 @@ int obsw_tm_store_enqueue(obsw_tm_store_t *s, const uint8_t *pkt, uint16_t len)
     if (len > OBSW_TM_MAX_PACKET_LEN) {
         return OBSW_TM_ERR_TOO_LARGE;
     }
-    if (next_slot(s->head) == s->tail) {
-        return OBSW_TM_ERR_FULL;
-    }
 
-    (void)memcpy(s->slots[s->head].data, pkt, len);
-    s->slots[s->head].len = len;
-    s->head = next_slot(s->head);
-    return OBSW_TM_OK;
+    /* Several producers may share the store: the full check, the slot copy
+     * and the head update must not interleave with another enqueue (#150). */
+    int rc = OBSW_TM_OK;
+    store_lock(s);
+    if (next_slot(s->head) == s->tail) {
+        rc = OBSW_TM_ERR_FULL;
+    } else {
+        (void)memcpy(s->slots[s->head].data, pkt, len);
+        s->slots[s->head].len = len;
+        s->head = next_slot(s->head);
+    }
+    store_unlock(s);
+    return rc;
 }
 
 int obsw_tm_store_dequeue(obsw_tm_store_t *s, uint8_t *buf,
@@ -40,19 +75,22 @@ int obsw_tm_store_dequeue(obsw_tm_store_t *s, uint8_t *buf,
     if (!s || !buf || !out_len) {
         return OBSW_TM_ERR_NULL;
     }
+    int rc = OBSW_TM_OK;
+    store_lock(s);
     if (s->head == s->tail) {
-        return OBSW_TM_ERR_EMPTY;
+        rc = OBSW_TM_ERR_EMPTY;
+    } else {
+        uint16_t len = s->slots[s->tail].len;
+        if (buf_len < len) {
+            rc = OBSW_TM_ERR_TOO_LARGE;
+        } else {
+            (void)memcpy(buf, s->slots[s->tail].data, len);
+            *out_len = len;
+            s->tail = next_slot(s->tail);
+        }
     }
-
-    uint16_t len = s->slots[s->tail].len;
-    if (buf_len < len) {
-        return OBSW_TM_ERR_TOO_LARGE;
-    }
-
-    (void)memcpy(buf, s->slots[s->tail].data, len);
-    *out_len = len;
-    s->tail = next_slot(s->tail);
-    return OBSW_TM_OK;
+    store_unlock(s);
+    return rc;
 }
 
 bool obsw_tm_store_empty(const obsw_tm_store_t *s)

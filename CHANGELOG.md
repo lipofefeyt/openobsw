@@ -8,6 +8,13 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **STM32H7 FreeRTOS: the TM store is locked between its writers** (#150,
+  OBSW-SRS-052). The PUS, FDIR and Mode Manager tasks enqueue into one
+  store, and a priority-3 write could interrupt the Mode Manager's in the
+  middle. The store takes an optional nesting lock/unlock pair
+  (`obsw_tm_store_set_lock`) around every enqueue and dequeue; the FreeRTOS
+  build passes `taskENTER_CRITICAL`/`taskEXIT_CRITICAL`. Other targets are
+  unchanged. Tested under Renode; not yet on the board.
 - **SRDB CSV round trip keeps every description** (#149, OBSW-SRS-224). The
   export dropped the descriptions of telecommand arguments (16 today) and
   of event auxiliary data (4). They now go in two new columns,

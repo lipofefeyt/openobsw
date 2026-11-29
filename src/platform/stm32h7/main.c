@@ -45,6 +45,24 @@
  #include <stdint.h>
  #include <string.h>
 
+ #ifdef OBSW_FREERTOS
+ /* The TM store is written by the PUS, FDIR and Mode Manager tasks and read
+  * by TMTC. Some producers already hold a critical section when they
+  * enqueue (obsw_pus_s12_check, the locked TC handlers in src/task/pus.c),
+  * so the lock is the nesting critical section, not a mutex (#150). */
+ static void tm_store_lock(void *ctx)
+ {
+     (void)ctx;
+     taskENTER_CRITICAL();
+ }
+
+ static void tm_store_unlock(void *ctx)
+ {
+     (void)ctx;
+     taskEXIT_CRITICAL();
+ }
+ #endif
+
 /* Flash latency register — used by system_clock_init() */
 #define FLASH_ACR       (*(volatile uint32_t *)(0x52002000UL + 0x000))
 
@@ -169,6 +187,9 @@ static void system_clock_init(void)
 
      /* OBSW init */
      obsw_tm_store_init(&tm_store);
+ #ifdef OBSW_FREERTOS
+     (void)obsw_tm_store_set_lock(&tm_store, tm_store_lock, tm_store_unlock, NULL);
+ #endif
 
  #ifndef OBSW_FREERTOS
      /* Superloop: initialise dispatcher and PUS contexts here.
