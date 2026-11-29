@@ -86,8 +86,6 @@ target has run on flight hardware.
 
 ## SRDB and tools
 
-- **CSV export drops the descriptions of event auxiliary data.** An export and
-  re-import loses them, short of OBSW-SRS-224 ("without loss") ([#149](https://github.com/lipofefeyt/openobsw/issues/149)).
 - **`pytest test/system srdb/tests` in one run fails at collection**, on a
   conftest name clash. Run the two directories separately ([#153](https://github.com/lipofefeyt/openobsw/issues/153)).
 
