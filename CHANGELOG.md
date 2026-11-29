@@ -8,6 +8,13 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **SRDB CSV round trip keeps every description** (#149, OBSW-SRS-224). The
+  export dropped the descriptions of telecommand arguments (16 today) and
+  of event auxiliary data (4). They now go in two new columns,
+  `telecommands.csv` `parameter_descriptions` and `events.csv`
+  `auxiliary_descriptions`, as JSON arrays, so any text survives. CSVs
+  without those columns still import. The round-trip test now compares the
+  whole model.
 - **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
   and always exited 0, also when nothing answered. It now uses
   `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
@@ -94,6 +101,13 @@ needs no change to move its pin to this tag.
 
 ### Fixed
 
+- **SRDB CSV round trip keeps every description** (#149, OBSW-SRS-224). The
+  export dropped the descriptions of telecommand arguments (16 today) and
+  of event auxiliary data (4). They now go in two new columns,
+  `telecommands.csv` `parameter_descriptions` and `events.csv`
+  `auxiliary_descriptions`, as JSON arrays, so any text survives. CSVs
+  without those columns still import. The round-trip test now compares the
+  whole model.
 - **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
   and always exited 0, also when nothing answered. It now uses
   `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
@@ -169,6 +183,13 @@ page of this release. New issues from the documentation work: #147 to #153.
 
 ### Fixed
 
+- **SRDB CSV round trip keeps every description** (#149, OBSW-SRS-224). The
+  export dropped the descriptions of telecommand arguments (16 today) and
+  of event auxiliary data (4). They now go in two new columns,
+  `telecommands.csv` `parameter_descriptions` and `events.csv`
+  `auxiliary_descriptions`, as JSON arrays, so any text survives. CSVs
+  without those columns still import. The round-trip test now compares the
+  whole model.
 - **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
   and always exited 0, also when nothing answered. It now uses
   `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
@@ -237,6 +258,13 @@ page of this release. New issues from the documentation work: #147 to #153.
 
 ### Fixed
 
+- **SRDB CSV round trip keeps every description** (#149, OBSW-SRS-224). The
+  export dropped the descriptions of telecommand arguments (16 today) and
+  of event auxiliary data (4). They now go in two new columns,
+  `telecommands.csv` `parameter_descriptions` and `events.csv`
+  `auxiliary_descriptions`, as JSON arrays, so any text survives. CSVs
+  without those columns still import. The round-trip test now compares the
+  whole model.
 - **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
   and always exited 0, also when nothing answered. It now uses
   `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
@@ -277,6 +305,13 @@ page of this release. New issues from the documentation work: #147 to #153.
 
 ### Fixed
 
+- **SRDB CSV round trip keeps every description** (#149, OBSW-SRS-224). The
+  export dropped the descriptions of telecommand arguments (16 today) and
+  of event auxiliary data (4). They now go in two new columns,
+  `telecommands.csv` `parameter_descriptions` and `events.csv`
+  `auxiliary_descriptions`, as JSON arrays, so any text survives. CSVs
+  without those columns still import. The round-trip test now compares the
+  whole model.
 - **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
   and always exited 0, also when nothing answered. It now uses
   `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for
@@ -345,6 +380,13 @@ what each build does.
 
 ### Fixed
 
+- **SRDB CSV round trip keeps every description** (#149, OBSW-SRS-224). The
+  export dropped the descriptions of telecommand arguments (16 today) and
+  of event auxiliary data (4). They now go in two new columns,
+  `telecommands.csv` `parameter_descriptions` and `events.csv`
+  `auxiliary_descriptions`, as JSON arrays, so any text survives. CSVs
+  without those columns still import. The round-trip test now compares the
+  whole model.
 - **`renode/test_ping_zynqmp.py` can fail** (#148). It used its own parser
   and always exited 0, also when nothing answered. It now uses
   `renode/proto.py` like `test_ping_stm32h7.py`, waits up to 6 s for

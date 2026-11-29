@@ -5,6 +5,12 @@ Provides round-trip CSV serialisation for engineering workflows:
   - Export SRDB to CSV for review in Excel/Google Sheets
   - Import CSV back to validate against YAML baseline
 
+List-valued fields (TC parameters, event auxiliary data) are written as
+`name:type` items joined by `;`. Their descriptions, which are free text,
+go in a separate column as a JSON array (`parameter_descriptions`,
+`auxiliary_descriptions`), so any character survives (OBSW-SRS-224, #149).
+A CSV without those columns still imports, with no descriptions.
+
 Usage:
     from obsw_srdb.csv_io import export_csv, import_csv
     export_csv(srdb, output_dir="srdb/export/")
@@ -14,6 +20,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from pathlib import Path
 from typing import Union
 
@@ -87,6 +94,7 @@ def _export_telecommands(srdb: SRDB, path: Path) -> None:
         w.writerow([
             "name", "description", "apid_hex",
             "service", "subservice", "parameters", "safe_allowed",
+            "parameter_descriptions",
         ])
         for tc in srdb.telecommands:
             params_str = ";".join(
@@ -97,6 +105,7 @@ def _export_telecommands(srdb: SRDB, path: Path) -> None:
                 tc.name, tc.description, f"0x{tc.apid:03X}",
                 tc.service, tc.subservice, params_str,
                 str(tc.safe_allowed).lower(),
+                _descriptions_cell(tc.parameters),
             ])
 
 
@@ -105,7 +114,7 @@ def _export_events(srdb: SRDB, path: Path) -> None:
         w = csv.writer(f)
         w.writerow([
             "id_hex", "name", "severity", "description",
-            "safe_trigger", "auxiliary_data",
+            "safe_trigger", "auxiliary_data", "auxiliary_descriptions",
         ])
         for e in srdb.events:
             aux_str = ";".join(
@@ -114,7 +123,27 @@ def _export_events(srdb: SRDB, path: Path) -> None:
             w.writerow([
                 f"0x{e.id:04X}", e.name, e.severity.value,
                 e.description, str(e.safe_trigger).lower(), aux_str,
+                _descriptions_cell(e.auxiliary_data),
             ])
+
+
+def _descriptions_cell(items: list) -> str:
+    """JSON array of the items' descriptions, or "" when there are no items."""
+    if not items:
+        return ""
+    return json.dumps([i.description for i in items], ensure_ascii=False)
+
+
+def _parse_descriptions(cell: str | None, count: int, where: str) -> list:
+    """Inverse of _descriptions_cell; [None] * count when the column is absent."""
+    if not cell:
+        return [None] * count
+    descriptions = json.loads(cell)
+    if (not isinstance(descriptions, list) or len(descriptions) != count
+            or not all(d is None or isinstance(d, str) for d in descriptions)):
+        raise ValueError(
+            f"{where}: expected a JSON array of {count} descriptions, got {cell!r}")
+    return descriptions
 
 
 def _export_hk_sets(srdb: SRDB, path: Path) -> None:
@@ -205,15 +234,19 @@ def _import_telecommands(path: Path) -> list[Telecommand]:
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
             params = []
-            if row["parameters"]:
-                for item in row["parameters"].split(";"):
-                    name, type_str = item.split(":")
-                    type_str, _, count_from = type_str.partition("*")
-                    params.append(TCParameter(
-                        name=name,
-                        type=ParameterType(type_str),
-                        count_from=count_from or None,
-                    ))
+            items = row["parameters"].split(";") if row["parameters"] else []
+            descriptions = _parse_descriptions(
+                row.get("parameter_descriptions"), len(items),
+                f"telecommand {row['name']}")
+            for item, description in zip(items, descriptions):
+                name, type_str = item.split(":")
+                type_str, _, count_from = type_str.partition("*")
+                params.append(TCParameter(
+                    name=name,
+                    type=ParameterType(type_str),
+                    description=description,
+                    count_from=count_from or None,
+                ))
             tcs.append(Telecommand(
                 name=row["name"],
                 description=row["description"],
@@ -232,13 +265,17 @@ def _import_events(path: Path) -> list[Event]:
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
             aux = []
-            if row["auxiliary_data"]:
-                for item in row["auxiliary_data"].split(";"):
-                    name, type_str = item.split(":")
-                    aux.append(EventAuxData(
-                        name=name,
-                        type=ParameterType(type_str),
-                    ))
+            items = row["auxiliary_data"].split(";") if row["auxiliary_data"] else []
+            descriptions = _parse_descriptions(
+                row.get("auxiliary_descriptions"), len(items),
+                f"event {row['name']}")
+            for item, description in zip(items, descriptions):
+                name, type_str = item.split(":")
+                aux.append(EventAuxData(
+                    name=name,
+                    type=ParameterType(type_str),
+                    description=description,
+                ))
             events.append(Event(
                 id=int(row["id_hex"], 16),
                 name=row["name"],
