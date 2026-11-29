@@ -99,8 +99,6 @@ target has run on flight hardware.
 - **Renode runs the STM32H750 at about 0.4 times real time** on a typical
   development machine. Tests that wait a fixed wall-clock time undercount;
   `renode/test_hk_interval_stm32h7.py` measures from TM time instead.
-- **`renode/test_ping_zynqmp.py` cannot fail.** It prints the result and
-  always exits 0, also when nothing answers ([#148](https://github.com/lipofefeyt/openobsw/issues/148)).
 - **OpenSVF's "Renode ZynqMP system test" CI job can pass without testing
   anything.** It skips its steps when it does not find the openobsw ZynqMP
   binary artifact ([#144](https://github.com/lipofefeyt/openobsw/issues/144)).

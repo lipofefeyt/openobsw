@@ -71,8 +71,7 @@ features:
                     ref: "test/system/test_sim_wire.py::test_ping_reports_arrive_in_order_before_end_of_tick"}
       stm32h7-freertos: {status: supported, evidence: [renode, bench], ref: renode/test_ping_stm32h7.py}
       stm32h7-superloop: {status: supported, evidence: [renode], ref: renode/test_ping_stm32h7.py}
-      zynqmp: {status: supported, evidence: [renode], ref: renode/test_ping_zynqmp.py,
-               note: "The script prints the result but always exits 0, so it cannot fail a run."}
+      zynqmp: {status: supported, evidence: [renode], ref: renode/test_ping_zynqmp.py}
       msp430: {status: supported, evidence: [bench], note: "LaunchPad over UART; no test script."}
 
   - name: Closed-loop AOCS from sensor frames (actuator frame out)
