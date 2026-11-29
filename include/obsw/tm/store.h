@@ -32,6 +32,14 @@ extern "C" {
 #define OBSW_TM_STORE_SLOTS 32U
 #endif
 
+/**
+ * Lock hook, called with the store's lock_ctx. A store shared by several
+ * tasks gets a lock/unlock pair (obsw_tm_store_set_lock); enqueue and
+ * dequeue then run between them. The pair must nest: producers can already
+ * hold it (FreeRTOS: taskENTER_CRITICAL/taskEXIT_CRITICAL, not a mutex).
+ */
+typedef void (*obsw_tm_store_lock_fn)(void *ctx);
+
 /** One slot in the ring buffer. */
 typedef struct {
     uint8_t  data[OBSW_TM_MAX_PACKET_LEN];
@@ -43,10 +51,23 @@ typedef struct {
     obsw_tm_slot_t slots[OBSW_TM_STORE_SLOTS];
     volatile size_t head;   /**< Next slot to write */
     volatile size_t tail;   /**< Next slot to read  */
+    obsw_tm_store_lock_fn lock;    /**< NULL: no lock (single-threaded use) */
+    obsw_tm_store_lock_fn unlock;  /**< NULL: no lock */
+    void                 *lock_ctx;
 } obsw_tm_store_t;
 
-/** Initialise store to empty state. */
+/** Initialise store to empty state, with no lock. */
 int obsw_tm_store_init(obsw_tm_store_t *s);
+
+/**
+ * Make enqueue and dequeue run between lock(ctx) and unlock(ctx).
+ * Call after obsw_tm_store_init, before the store is shared. Pass NULL for
+ * both to remove the lock.
+ * @return OBSW_TM_OK, or OBSW_TM_ERR_NULL if s is NULL or only one of
+ *         lock and unlock is given.
+ */
+int obsw_tm_store_set_lock(obsw_tm_store_t *s, obsw_tm_store_lock_fn lock,
+                           obsw_tm_store_lock_fn unlock, void *ctx);
 
 /**
  * Enqueue a TM packet.
@@ -72,10 +93,10 @@ int obsw_tm_store_dequeue(obsw_tm_store_t *s,
                            uint8_t *buf, size_t buf_len,
                            uint16_t *out_len);
 
-/** True if the store contains no packets. */
+/** True if the store contains no packets. Not locked: a snapshot. */
 bool obsw_tm_store_empty(const obsw_tm_store_t *s);
 
-/** Number of packets currently held in the store. */
+/** Number of packets currently held in the store. Not locked: a snapshot. */
 size_t obsw_tm_store_count(const obsw_tm_store_t *s);
 
 #ifdef __cplusplus

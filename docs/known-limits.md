@@ -58,10 +58,11 @@ target has run on flight hardware.
   [Behaviour per target](icd.md#behaviour-per-target).
 - **A telecommand is dropped without a report when the TC queue is full.** The
   queue holds 4 ([#152](https://github.com/lipofefeyt/openobsw/issues/152)).
-- **The TM store has no lock between its writers.** The Mode Manager
-  (priority 2) writes its mode events outside a critical section, and FDIR
-  (priority 3) writes housekeeping without one, so a priority-3 write can
-  interrupt a priority-2 write in the middle. No test has provoked it
+- **The TM store lock is tested under Renode only.** The PUS, FDIR and Mode
+  Manager tasks share one TM store; since #150 every enqueue and dequeue runs
+  inside a critical section (OBSW-SRS-052). The STM32H7 Renode tests pass
+  with it, but the board has not run it yet, so the extra interrupt latency
+  (one copy of up to 1024 B per enqueue or dequeue) is not measured
   ([#150](https://github.com/lipofefeyt/openobsw/issues/150)).
 - **S5 message counters are kept per context.** The PUS task (for S12
   events), FDIR and the Mode Manager each have their own S5 context, so

@@ -159,6 +159,9 @@ The software shall buffer outgoing TM packets in a fixed-capacity FIFO, statical
 **OBSW-SRS-051** `[TMS]` `IMPLEMENTED` `T`
 The TM store shall reject a packet larger than `OBSW_TM_MAX_PACKET_LEN`, and shall reject a new packet when full without overwriting stored packets.
 
+**OBSW-SRS-052** `[TMS]` `IMPLEMENTED` `T`
+The TM store shall run each enqueue and dequeue between a lock and an unlock call supplied with `obsw_tm_store_set_lock`, on every return path, and shall run without a lock when none is supplied. The STM32H7 FreeRTOS build supplies `taskENTER_CRITICAL`/`taskEXIT_CRITICAL`, since its PUS, FDIR and Mode Manager tasks share one store. *(#150)*
+
 ---
 
 ## 8. TC dispatcher and acceptance [DSP]
