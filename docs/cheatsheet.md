@@ -56,7 +56,7 @@ Build options (`cmake -S targets/stm32h7 -B build_stm32h7 -D...`):
 ## Reading the LCD dashboard
 
 ```
-openobsw v0.18.0 STM32H750      version (obsw/version.h)
+openobsw v{{ obsw.version }} STM32H750      version (obsw/version.h)
 OBT 00000123  RST POR           on-board time · reset cause
 TC rx 000000  rej 000000        TCs received · TM(1,2)+(1,8) sent
 TM tx 000002  last 5,4          TMs sent · last TM (svc,subsvc)

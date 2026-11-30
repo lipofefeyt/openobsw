@@ -6,6 +6,19 @@ README roadmap. Releases before v0.16 are described on the
 
 ## [Unreleased]
 
+### Added
+
+- **Docs: values in prose come from source** (#137). Pages write
+  `{{ OBSW_SENSOR_FRAME_LEN }}`, `{{ obsw.version }}` and similar instead of
+  typed numbers. `tools/gen_docs.py` writes the values to
+  `docs/_gen/values.json` from the headers and the MSP430 `CMakeLists.txt`,
+  and an in-repo MkDocs hook (`tools/mkdocs_hooks.py`, no plugin) substitutes
+  them; an unknown key fails the build. This fixed the LCD example on the
+  cheatsheet, which still showed v0.18.0. README.md stays plain text for
+  GitHub, so `gen_docs.py` checks its wire protocol version and frame sizes.
+  On a release-tag build, links to repository files point at the tag, not at
+  `main`. A PR template asks whether the docs and opensvf need updating.
+
 ### Fixed
 
 - **STM32H7 FreeRTOS: the TM store is locked between its writers** (#150,

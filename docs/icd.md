@@ -68,8 +68,8 @@ each target does with the frames differs.
 | | Host sim (x86_64, aarch64) | STM32H7 FreeRTOS | STM32H7 superloop | ZynqMP |
 |---|---|---|---|---|
 | Longest body read | 1024 B; a length of 0 or over 1024 ends the sim | 512 B | 512 B | 256 B |
-| Sensor frame | Used, thermal fields included. Any length other than 50 B stops the sim with exit status 2 | Dropped | Only `sim_time` is used | Used if 50 B; thermal fields ignored |
-| Actuator frame | One per sensor frame | Never sent | Never sent | One per 50 B sensor frame |
+| Sensor frame | Used, thermal fields included. Any length other than {{ OBSW_SENSOR_FRAME_LEN }} B stops the sim with exit status 2 | Dropped | Only `sim_time` is used | Used if {{ OBSW_SENSOR_FRAME_LEN }} B; thermal fields ignored |
+| Actuator frame | One per sensor frame | Never sent | Never sent | One per {{ OBSW_SENSOR_FRAME_LEN }} B sensor frame |
 | `0xFF` | One per frame read, of any type | One per frame, including a dropped sensor frame and a bad length | One per frame; none for a bad length | One per frame read |
 | TM caused by a TC | Before that frame's `0xFF` | Usually after it (see below) | Before that frame's `0xFF` | Before that frame's `0xFF` |
 | Start-up text | Banner on stderr | Banner on the UART before the first frame | Banner on the UART | Banner on the UART |

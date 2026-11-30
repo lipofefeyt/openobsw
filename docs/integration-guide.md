@@ -186,4 +186,4 @@ target UART, that your reader skips the start-up banner text before the
 first frame. On STM32H7 FreeRTOS, read on past the first `0xFF`.
 
 **The host sim exits with status 2.** It received a sensor frame that is not
-50 bytes, typically from a wire protocol v3 sender (47 bytes).
+{{ OBSW_SENSOR_FRAME_LEN }} bytes, typically from a wire protocol v3 sender ({{ OBSW_SENSOR_FRAME_LEN_V3 }} bytes).

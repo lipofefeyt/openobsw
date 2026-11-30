@@ -200,8 +200,8 @@ unknown TC is reported as mode-gated.
 
 Fixed-size power-of-two ring buffer for outgoing TM packets. PUS services
 enqueue; the target main loop (or the FreeRTOS TMTC task) dequeues and sends.
-Sized at compile time with `OBSW_TM_STORE_SLOTS` (default 32) and
-`OBSW_TM_MAX_PACKET_LEN` (default 1024 bytes). A store shared by several
+Sized at compile time with `OBSW_TM_STORE_SLOTS` (default {{ OBSW_TM_STORE_SLOTS }}) and
+`OBSW_TM_MAX_PACKET_LEN` (default {{ OBSW_TM_MAX_PACKET_LEN }} bytes). A store shared by several
 tasks gets a lock with `obsw_tm_store_set_lock`: a lock/unlock pair, which
 must nest, around every enqueue and dequeue (OBSW-SRS-052). The STM32H7
 FreeRTOS build passes a critical section; the other targets are
@@ -565,18 +565,18 @@ The MSP430 build overrides the default sizes to fit 2 KB of SRAM
 
 | Parameter | Default | MSP430 profile |
 |---|---|---|
-| `OBSW_TM_STORE_SLOTS` | 32 | 4 |
-| `OBSW_TM_MAX_PACKET_LEN` | 1024 B | 64 B |
-| `OBSW_TC_FRAME_MAX_LEN` | 1024 B | 128 B |
-| `OBSW_S5_MAX_SAFE_TRIGGERS` | 8 | 4 |
+| `OBSW_TM_STORE_SLOTS` | {{ OBSW_TM_STORE_SLOTS }} | {{ msp430.OBSW_TM_STORE_SLOTS }} |
+| `OBSW_TM_MAX_PACKET_LEN` | {{ OBSW_TM_MAX_PACKET_LEN }} B | {{ msp430.OBSW_TM_MAX_PACKET_LEN }} B |
+| `OBSW_TC_FRAME_MAX_LEN` | {{ OBSW_TC_FRAME_MAX_LEN }} B | {{ msp430.OBSW_TC_FRAME_MAX_LEN }} B |
+| `OBSW_S5_MAX_SAFE_TRIGGERS` | {{ OBSW_S5_MAX_SAFE_TRIGGERS }} | {{ msp430.OBSW_S5_MAX_SAFE_TRIGGERS }} |
 
-TM store total: 4 × 64 = 256 bytes.
+TM store total: {{ msp430.OBSW_TM_STORE_SLOTS }} × {{ msp430.OBSW_TM_MAX_PACKET_LEN }} = {{ msp430.tm_store_bytes }} bytes.
 
 ### UART
 
 `src/hal/msp430/uart.c` implements `obsw_io_ops_t` on eUSCI_A0 (P2.0/P2.1),
 the LaunchPad backchannel UART, at 9600 baud. The MSP430 uses its own
-length-prefixed framing, not wire protocol v4; see
+length-prefixed framing, not wire protocol v{{ OBSW_WIRE_PROTOCOL_VERSION }}; see
 [MSP430 framing](icd.md#msp430-framing).
 
 ### Build outputs and cross-compilation

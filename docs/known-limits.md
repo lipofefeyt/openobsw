@@ -19,7 +19,7 @@ target has run on flight hardware.
 - **Thermal input is host-sim only.** `obc_temperature_raw` and
   `thermal_valid` in the sensor frame drive `obc_temperature` in the host and
   aarch64 sims. Every other target ignores them.
-- **MSP430 does not speak wire protocol v4.** It reads and writes
+- **MSP430 does not speak wire protocol v{{ OBSW_WIRE_PROTOCOL_VERSION }}.** It reads and writes
   length-prefixed packets with no type bytes and no end-of-tick marker; see
   [MSP430 framing](icd.md#msp430-framing). Its evidence is one bench run on a
   LaunchPad, with no test script.
@@ -62,7 +62,7 @@ target has run on flight hardware.
   Manager tasks share one TM store; since #150 every enqueue and dequeue runs
   inside a critical section (OBSW-SRS-052). The STM32H7 Renode tests pass
   with it, but the board has not run it yet, so the extra interrupt latency
-  (one copy of up to 1024 B per enqueue or dequeue) is not measured
+  (one copy of up to {{ OBSW_TM_MAX_PACKET_LEN }} B per enqueue or dequeue) is not measured
   ([#150](https://github.com/lipofefeyt/openobsw/issues/150)).
 - **S5 message counters are kept per context.** The PUS task (for S12
   events), FDIR and the Mode Manager each have their own S5 context, so

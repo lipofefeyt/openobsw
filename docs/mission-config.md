@@ -89,8 +89,8 @@ target_compile_definitions(obsw PRIVATE OBSW_TC_FRAME_MAX_LEN=256)
 
 | Parameter | Macro | Default |
 |---|---|---|
-| Number of slots | `OBSW_TM_STORE_SLOTS` | 32 |
-| Max packet size | `OBSW_TM_MAX_PACKET_LEN` | 1024 bytes |
+| Number of slots | `OBSW_TM_STORE_SLOTS` | {{ OBSW_TM_STORE_SLOTS }} |
+| Max packet size | `OBSW_TM_MAX_PACKET_LEN` | {{ OBSW_TM_MAX_PACKET_LEN }} bytes |
 
 `OBSW_TM_STORE_SLOTS` must be a power of two. Size according to the worst-
 case TM burst between frame builder calls. Override at compile time:
