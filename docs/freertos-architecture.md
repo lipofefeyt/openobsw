@@ -59,7 +59,7 @@ Owns the UART. When no byte is waiting it re-arms the RXNE interrupt and
 sleeps for up to 1 ms (`ulTaskNotifyTake`); the first byte of a frame, or a
 notify from the PUS task, wakes it.
 
-**Uplink:** reads wire protocol v4 frames (`[type][uint16 BE len][body]`).
+**Uplink:** reads wire protocol v{{ OBSW_WIRE_PROTOCOL_VERSION }} frames (`[type][uint16 BE len][body]`).
 A TC frame (type `0x01`, body up to 512 B) goes on the TC queue for the PUS
 task as an `obsw_tc_frame_item_t`. The queue holds 4; when it is full the TC
 is dropped, with no report. Every other frame type is read and dropped,
@@ -234,7 +234,7 @@ cells of 6×8 px, 5×7 font). FDIR shows a fixed-layout dashboard, refreshed
 once per second. The title shows the release version (`OBSW_VERSION_STRING`):
 
 ```
-openobsw v0.20.0 STM32H750     title bar (cyan)
+openobsw v{{ obsw.version }} STM32H750     title bar (cyan)
 OBT 00001234  RST POR          on-board time, last reset cause
 TC rx 000012  rej 000001       TC frames received, TM(1,2)+TM(1,8) sent
 TM tx 000042  last 17,2        TM packets sent, last TM (svc,subsvc)

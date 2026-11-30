@@ -12,6 +12,8 @@ Sources, each the single owner of its facts:
   srdb/data/*.yaml           parameters, events, telecommands, HK sets
   docs/SRS.md + test files   requirements and the tests that verify them (tools/trace.py)
   docs/targets.yaml          per-target support, checked against the route tables
+  headers and CMakeLists     values that pages write as {{ key }} (values.json,
+                             substituted by tools/mkdocs_hooks.py; #137)
 
 Checks (exit status 1 on any failure):
 
@@ -19,6 +21,7 @@ Checks (exit status 1 on any failure):
     contrib/svf_protocol/obsw_svf_protocol.h, renode/proto.py, sim/wire_proto.py
   - each target's `tcs` in docs/targets.yaml matches the route table in its source
   - every test cited in docs/targets.yaml exists
+  - the wire protocol version and frame sizes written in README.md match the source
 
 Usage:
   tools/gen_docs.py [--out docs/_gen] [--check]   (--check: run the checks, write nothing)
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import json
 import re
 import struct
 import sys
@@ -414,6 +418,68 @@ def gen_targets(out: Path) -> None:
 
 
 # --------------------------------------------------------------------------
+# Values in prose (#137)
+# --------------------------------------------------------------------------
+
+# Build-time sizes: the default comes from the header, the MSP430 profile from
+# the -D overrides in its CMakeLists.txt.
+SIZES = {
+    "OBSW_TM_STORE_SLOTS": "include/obsw/tm/store.h",
+    "OBSW_TM_MAX_PACKET_LEN": "include/obsw/tm/store.h",
+    "OBSW_TC_FRAME_MAX_LEN": "include/obsw/ccsds/tc_frame.h",
+    "OBSW_S5_MAX_SAFE_TRIGGERS": "include/obsw/pus/s5.h",
+}
+MSP430_CMAKE = "targets/msp430-fr5969/CMakeLists.txt"
+
+
+def values() -> dict[str, object]:
+    """Every value a page may write as {{ key }} (tools/mkdocs_hooks.py)."""
+    sensor, actuator, defs = wire_model()
+    ver = c_defines(REPO / "include/obsw/version.h")
+    out: dict[str, object] = {
+        "obsw.version": "{OBSW_VERSION_MAJOR}.{OBSW_VERSION_MINOR}.{OBSW_VERSION_PATCH}".format(**ver),
+        "OBSW_WIRE_PROTOCOL_VERSION": defs["OBSW_WIRE_PROTOCOL_VERSION"],
+        "OBSW_SENSOR_FRAME_LEN": struct.calcsize(fmt(sensor)),
+        "OBSW_SENSOR_FRAME_LEN_V3": defs["OBSW_SENSOR_FRAME_LEN_V3"],
+        "OBSW_ACTUATOR_FRAME_LEN": struct.calcsize(fmt(actuator)),
+    }
+    msp = dict(re.findall(r"-D(OBSW_\w+)=(\d+)", (REPO / MSP430_CMAKE).read_text(encoding="utf-8")))
+    for name, header in SIZES.items():
+        out[name] = c_defines(REPO / header)[name]
+        if name not in msp:
+            raise SystemExit(f"{MSP430_CMAKE}: no -D{name}=")
+        out[f"msp430.{name}"] = int(msp[name])
+    for p in ("", "msp430."):
+        out[f"{p}tm_store_bytes"] = out[f"{p}OBSW_TM_STORE_SLOTS"] * out[f"{p}OBSW_TM_MAX_PACKET_LEN"]
+    return out
+
+
+# README.md is read on GitHub, where {{ key }} would show as typed, so it keeps
+# plain numbers and these patterns check them.
+README_FACTS = (
+    (r"[Ww]ire protocol v(\d+)", "OBSW_WIRE_PROTOCOL_VERSION"),
+    (r"sensor_frame_t` \((\d+) bytes", "OBSW_SENSOR_FRAME_LEN"),
+    (r"v3 sender's (\d+) bytes", "OBSW_SENSOR_FRAME_LEN_V3"),
+    (r"actuator_frame_t` \((\d+) bytes", "OBSW_ACTUATOR_FRAME_LEN"),
+)
+
+
+def check_readme() -> list[str]:
+    vals = values()
+    errors = []
+    for i, line in enumerate((REPO / "README.md").read_text(encoding="utf-8").splitlines(), 1):
+        for pattern, key in README_FACTS:
+            for m in re.finditer(pattern, line):
+                if int(m.group(1)) != vals[key]:
+                    errors.append(f"README.md:{i}: says {m.group(0)!r}, {key} is {vals[key]}")
+    return errors
+
+
+def gen_values(out: Path) -> None:
+    (out / "values.json").write_text(json.dumps(values(), indent=2) + "\n", encoding="utf-8")
+
+
+# --------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[1].strip())
@@ -421,7 +487,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", action="store_true", help="run the checks only")
     args = ap.parse_args(argv)
 
-    errors = check_wire() + check_targets()
+    errors = check_wire() + check_targets() + check_readme()
     for e in errors:
         print(f"gen_docs: error: {e}", file=sys.stderr)
     if errors:
@@ -432,8 +498,9 @@ def main(argv: list[str] | None = None) -> int:
         gen_srdb(args.out)
         gen_trace(args.out)
         gen_targets(args.out)
-        print(f"gen_docs: wrote {len(list(args.out.glob('*.md')))} files to {args.out}")
-    print("gen_docs: wire protocol copies and targets.yaml agree with their sources")
+        gen_values(args.out)
+        print(f"gen_docs: wrote {len(list(args.out.glob('*.*')))} files to {args.out}")
+    print("gen_docs: wire protocol copies, targets.yaml and README agree with their sources")
     return 0
 
 

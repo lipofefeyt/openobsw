@@ -54,6 +54,10 @@ markdown_extensions:
 plugins:
   - search
 
+# {{ key }} values from source and release-tag file links (#137); no plugin.
+hooks:
+  - tools/mkdocs_hooks.py
+
 nav:
   - Getting started:
       - Overview: index.md

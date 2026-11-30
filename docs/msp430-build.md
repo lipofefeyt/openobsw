@@ -8,9 +8,9 @@ sizes to fit within the 2KB SRAM constraint.
 
 | Resource | Host build | MSP430 profile |
 |---|---|---|
-| TM store | 32 slots × 1024 bytes = 32KB | 4 slots × 64 bytes = 256 bytes |
-| TC frame max | 1024 bytes | 128 bytes |
-| S5 safe triggers | 8 | 4 |
+| TM store | {{ OBSW_TM_STORE_SLOTS }} slots × {{ OBSW_TM_MAX_PACKET_LEN }} bytes = {{ tm_store_bytes }} bytes | {{ msp430.OBSW_TM_STORE_SLOTS }} slots × {{ msp430.OBSW_TM_MAX_PACKET_LEN }} bytes = {{ msp430.tm_store_bytes }} bytes |
+| TC frame max | {{ OBSW_TC_FRAME_MAX_LEN }} bytes | {{ msp430.OBSW_TC_FRAME_MAX_LEN }} bytes |
+| S5 safe triggers | {{ OBSW_S5_MAX_SAFE_TRIGGERS }} | {{ msp430.OBSW_S5_MAX_SAFE_TRIGGERS }} |
 
 ## Toolchain installation (once per workspace)
 
