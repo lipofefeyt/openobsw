@@ -149,7 +149,9 @@ openobsw/
 ```
 
 See [Architecture](https://openobsw.readthedocs.io/en/latest/architecture/),
-[FreeRTOS](https://openobsw.readthedocs.io/en/latest/freertos-architecture/) and
+[Modes and FDIR](https://openobsw.readthedocs.io/en/latest/mode-fdir/),
+[FreeRTOS](https://openobsw.readthedocs.io/en/latest/freertos-architecture/),
+[Porting to a new target](https://openobsw.readthedocs.io/en/latest/porting/) and
 [Mission configuration](https://openobsw.readthedocs.io/en/latest/mission-config/)
 (values to set before flight).
 

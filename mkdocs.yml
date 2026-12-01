@@ -64,8 +64,10 @@ nav:
       - Development environment: cheatsheet.md
       - MSP430 build: msp430-build.md
       - OpenSVF integration: integration-guide.md
+      - Porting to a new target: porting.md
   - Concepts:
       - Architecture: architecture.md
+      - Modes and FDIR: mode-fdir.md
       - FreeRTOS (STM32H7): freertos-architecture.md
       - "B-dot high-pass filter (#70)": issue-70-opensvf-kde-handoff.md
   - Reference:

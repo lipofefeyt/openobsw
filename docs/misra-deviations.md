@@ -1,7 +1,7 @@
 # MISRA C:2012 compliance and deviations
 
-> **Scope:** the core library (`src/{ccsds,tc,tm,pus,fdir,aocs,time}` and the
-> headers it includes). HAL, platform entry points, FreeRTOS tasks and the host
+> **Scope:** the core library (`src/{ccsds,tc,tm,pus,fdir,aocs,time}`), the
+> dashboard formatter `src/ui`, and the headers they include. HAL, platform entry points, FreeRTOS tasks and the host
 > sim are outside it.
 > **Tool:** cppcheck 2.13 with its `misra` addon, run by the `static-analysis`
 > CI job (OBSW-SRS-263).
@@ -37,7 +37,7 @@ paraphrase for orientation.
 
 | Rule | Topic (paraphrase) | Findings | Rationale |
 |---|---|---|---|
-| 15.5 | single point of exit | 174 | Argument and TC validation use early-return guard clauses. Single-exit rewrites add nesting without making the checks clearer |
+| 15.5 | single point of exit | 179 | Argument and TC validation use early-return guard clauses. Single-exit rewrites add nesting without making the checks clearer |
 | 11.5 | `void *` to object pointer | 30 | Handlers and callbacks receive their context as `void *`, the standard way to pass typed state through a generic callback without globals (OBSW-SRS-002). Each handler converts it back to its own context type |
 | 18.4 | `+`/`-` pointer arithmetic | 34 | Frame and packet code addresses fields as offsets into caller buffers. Every offset is bounds-checked against the buffer length first (OBSW-SRS-031, -083, -123) |
 | 19.2 | unions | 6 | `obsw_s20_value_t` holds an S20 raw 32-bit value as `u32`, `i32` or `f32`. Reinterpreting the same bits is the purpose of the type; S12 also uses it to decode and encode IEEE 754 floats on the wire |
@@ -57,5 +57,19 @@ To be brought to zero and removed from the suppressions in later trains.
 | 2.4 | unused tag declarations | 1 |
 | 12.3 | comma operator | 1 |
 
-Counts are from v0.18. Rules 12.1 (explicit precedence) and 13.3 (increment
-side effects) were in this table at v0.17 and are now enforced at zero.
+Counts in both tables were measured on 2026-12-01 at `5eda10f` (v0.20 plus
+#150 and #165); since v0.18 only rule 15.5 changed, from 174 to 179. They
+are the findings the suppressions hide, so CI does not track them; to
+re-measure, run the CI command with a suppressions file that holds only
+`missingIncludeSystem`:
+
+```bash
+cppcheck --std=c11 --enable=warning,style,performance,portability \
+    --addon=misra --inline-suppr --suppressions-list=only-missing-include.txt \
+    --quiet -I include -I build/include \
+    src/ccsds src/tc src/tm src/pus src/fdir src/aocs src/time src/ui 2>&1 \
+  | grep -o 'misra-c2012-[0-9.]*' | sort | uniq -c
+```
+
+Rules 12.1 (explicit precedence) and 13.3 (increment side effects) were in
+this table at v0.17 and are now enforced at zero.

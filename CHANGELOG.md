@@ -18,6 +18,15 @@ README roadmap. Releases before v0.16 are described on the
   GitHub, so `gen_docs.py` checks its wire protocol version and frame sizes.
   On a release-tag build, links to repository files point at the tag, not at
   `main`. A PR template asks whether the docs and opensvf need updating.
+- **Docs: pages per reader** (#138). *Porting to a new target* (integrators):
+  the `obsw_io_ops_t` HAL, the start-up order and main loop every target
+  follows, trap handlers, build profile and how to declare a target in
+  `docs/targets.yaml`. *Modes and FDIR* (OBSW developers): the mode machine,
+  TC whitelist, FDIR task, watchdog and S5 safe-trigger coupling, moved out of
+  the architecture page, and a new note that S11 and S19 TCs pass the same
+  mode gate. MISRA deviation counts re-measured at `5eda10f` (rule 15.5: 174
+  to 179, no other change), with the command to repeat it; the scope line
+  now names `src/ui`, which CI already checked.
 
 ### Fixed
 
