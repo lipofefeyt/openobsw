@@ -43,7 +43,7 @@
      uint16_t seq = s->msg_counter;
  
      s->msg_counter++;
-     (void)obsw_pus_tm_build(s->tm_store, s->apid, seq,
+     (void)obsw_pus_tm_build(s->tm_store, s->apid,
                        20U, 2U, seq, 0U, s->timestamp,
                        body, 6U);
  }

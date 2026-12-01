@@ -130,7 +130,7 @@ int obsw_s6_check(const obsw_tc_t *tc, obsw_tc_responder_t respond, void *ctx)
         uint16_t seq = s->msg_counter;
         s->msg_counter++;
         (void)obsw_pus_tm_build(
-            s->tm_store, s->apid, seq, 6, 10, seq, 0, s->timestamp, data, sizeof(data));
+            s->tm_store, s->apid, 6, 10, seq, 0, s->timestamp, data, sizeof(data));
         (void)obsw_s1_completion_success(s->s1, tc);
     } else {
         /* TM(6,11) — check failure: start_addr(4) + length(2) + actual_crc(2) */
@@ -142,7 +142,7 @@ int obsw_s6_check(const obsw_tc_t *tc, obsw_tc_responder_t respond, void *ctx)
         uint16_t seq = s->msg_counter;
         s->msg_counter++;
         (void)obsw_pus_tm_build(
-            s->tm_store, s->apid, seq, 6, 11, seq, 0, s->timestamp, data, sizeof(data));
+            s->tm_store, s->apid, 6, 11, seq, 0, s->timestamp, data, sizeof(data));
         (void)obsw_s1_completion_failure(s->s1, tc, OBSW_S1_FAIL_EXEC_ERROR);
         return -1;
     }
@@ -196,7 +196,7 @@ int obsw_s6_dump(const obsw_tc_t *tc, obsw_tc_responder_t respond, void *ctx)
 
     s->msg_counter++;
     (void)obsw_pus_tm_build(
-        s->tm_store, s->apid, seq, 6, 6, seq, 0, s->timestamp, buf, (uint16_t)(5U + length));
+        s->tm_store, s->apid, 6, 6, seq, 0, s->timestamp, buf, (uint16_t)(5U + length));
 
     (void)obsw_s1_completion_success(s->s1, tc);
     return 0;

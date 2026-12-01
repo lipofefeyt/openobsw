@@ -207,6 +207,13 @@ must nest, around every enqueue and dequeue (OBSW-SRS-052). The STM32H7
 FreeRTOS build passes a critical section; the other targets are
 single-threaded and pass none.
 
+The store also assigns the CCSDS packet sequence count: each packet gets the
+next count as it enters, under the same lock, so TM from every service and
+task leaves in one sequence 0, 1, 2, … modulo 2^14 (OBSW-SRS-053). A packet
+the store has no room for still takes a count, so ground sees the loss as a
+gap. The count is per store, so a mission that sends several TM APIDs uses
+one store per APID.
+
 ### `hal/io`: platform I/O vtable
 
 All platform I/O goes through `obsw_io_ops_t`. Its definition, the

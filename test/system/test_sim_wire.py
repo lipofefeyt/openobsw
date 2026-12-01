@@ -261,6 +261,23 @@ def test_every_tm_packet_carries_onboard_time(run):
                 assert struct.unpack(DHS_OBC_FMT, t.app[1:])[1] == t.time
 
 
+@pytest.mark.requirement("OBSW-SRS-053")
+def test_tm_sequence_count_is_one_count_across_services(run):
+    """All TM leaves on one APID with sequence counts 0, 1, 2, ... (#151)."""
+    s = Stream()
+    s.ticks(15)
+    s.nominal()                                    # S1, mode event (S5)
+    s.tc(17, 1)                                    # S17
+    s.tc(20, 3, struct.pack(">H", PARAM_BDOT_GAIN))  # S20
+    s.tc(6, 9, struct.pack(">IHB", 0x100, 4, 0))   # S6
+    s.tc(12, 3, s12_add(PARAM_OBC_UPTIME, None, 2.55, 0x0201, EV_POWER_FAULT_3V3, 4))
+    s.ticks(30)                                    # HK (S3), S12 event (S5)
+    out = run(s)
+
+    assert {t.service for t in out.tms} >= {1, 3, 5, 6, 17, 20}
+    assert [t.seq for t in out.tms] == list(range(len(out.tms)))
+
+
 @pytest.mark.requirement("OBSW-SRS-204")
 @pytest.mark.requirement("OBSW-SRS-092")
 def test_gain_set_by_s20_appears_in_aocs_hk_as_big_endian_float(run):

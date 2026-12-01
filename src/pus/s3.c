@@ -82,7 +82,7 @@ static int emit_hk_report(obsw_s3_ctx_t *ctx, const obsw_s3_set_t *set)
     uint16_t seq = ctx->msg_counter;
 
     ctx->msg_counter++;
-    return obsw_pus_tm_build(ctx->tm_store, ctx->apid, seq,
+    return obsw_pus_tm_build(ctx->tm_store, ctx->apid,
                              3, 25, seq, 0, ctx->timestamp,
                              buf, (uint16_t)(1U + param_len));
 }

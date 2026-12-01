@@ -39,11 +39,11 @@ extern "C"
 #define OBSW_PUS_TM_ERR_STORE -3
 
     /**
-     * Build a PUS-C TM space packet and enqueue it into @p store.
+     * Build a PUS-C TM space packet and enqueue it into @p store. The store
+     * assigns the packet sequence count (obsw_tm_store_enqueue, #151).
      *
      * @param store       Destination TM ring buffer.
      * @param apid        Source APID (11-bit).
-     * @param seq_count   Packet sequence count (caller-managed, wraps at 0x3FFF).
      * @param svc         PUS service type.
      * @param subsvc      PUS subservice type.
      * @param msg_counter Per-service message sequence counter.
@@ -55,7 +55,6 @@ extern "C"
      */
     int obsw_pus_tm_build(obsw_tm_store_t *store,
                           uint16_t apid,
-                          uint16_t seq_count,
                           uint8_t svc,
                           uint8_t subsvc,
                           uint16_t msg_counter,

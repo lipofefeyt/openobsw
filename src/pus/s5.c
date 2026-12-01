@@ -36,7 +36,7 @@ int obsw_s5_report(obsw_s5_ctx_t *ctx,
     uint16_t seq = ctx->msg_counter;
 
     ctx->msg_counter++;
-    int rc = obsw_pus_tm_build(ctx->tm_store, ctx->apid, seq,
+    int rc = obsw_pus_tm_build(ctx->tm_store, ctx->apid,
                                5, (uint8_t)severity, seq, 0,
                                ctx->timestamp,
                                buf, (uint16_t)((uint16_t)data_len + 2U));

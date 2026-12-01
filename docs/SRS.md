@@ -162,6 +162,9 @@ The TM store shall reject a packet larger than `OBSW_TM_MAX_PACKET_LEN`, and sha
 **OBSW-SRS-052** `[TMS]` `IMPLEMENTED` `T`
 The TM store shall run each enqueue and dequeue between a lock and an unlock call supplied with `obsw_tm_store_set_lock`, on every return path, and shall run without a lock when none is supplied. The STM32H7 FreeRTOS build supplies `taskENTER_CRITICAL`/`taskEXIT_CRITICAL`, since its PUS, FDIR and Mode Manager tasks share one store. *(#150)*
 
+**OBSW-SRS-053** `[TMS]` `IMPLEMENTED` `T`
+The TM store shall assign the CCSDS packet sequence count of every packet with a full primary header, under its lock, in the order packets are enqueued, starting at 0 after initialisation and wrapping modulo 2^14, keeping the packet's sequence flags. A packet rejected because the store is full shall still take a count. TM from all services and tasks that share a store therefore never repeats a count. *(#151)*
+
 ---
 
 ## 8. TC dispatcher and acceptance [DSP]

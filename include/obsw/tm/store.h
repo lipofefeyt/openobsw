@@ -1,9 +1,9 @@
 /**
  * @file store.h
- * @brief TM telemetry store — lock-free ring buffer for TM space packets.
+ * @brief TM telemetry store — ring buffer for TM space packets.
  *
- * Store-and-forward buffer between telemetry sources and the TM frame
- * builder. Sized at compile time; no dynamic allocation.
+ * Store-and-forward buffer between telemetry sources and the downlink. Sized
+ * at compile time; no dynamic allocation. Assigns the packet sequence count.
  */
 #ifndef OBSW_TM_STORE_H
 #define OBSW_TM_STORE_H
@@ -54,6 +54,7 @@ typedef struct {
     obsw_tm_store_lock_fn lock;    /**< NULL: no lock (single-threaded use) */
     obsw_tm_store_lock_fn unlock;  /**< NULL: no lock */
     void                 *lock_ctx;
+    uint16_t              seq_count; /**< Next CCSDS packet sequence count (14 bits) */
 } obsw_tm_store_t;
 
 /** Initialise store to empty state, with no lock. */
@@ -71,6 +72,15 @@ int obsw_tm_store_set_lock(obsw_tm_store_t *s, obsw_tm_store_lock_fn lock,
 
 /**
  * Enqueue a TM packet.
+ *
+ * The store owns the CCSDS packet sequence count (#151): it writes its next
+ * count into the stored copy of every packet that has a full primary header
+ * (6 bytes or more), keeping the sequence flags, and advances the count
+ * modulo 2^14. Counts follow the order packets enter the store, which is the
+ * downlink order, and are taken under the store's lock, so producers in
+ * several tasks never repeat one. A packet the store has no room for still
+ * takes a count, so ground sees the lost packet as a gap. The count is per
+ * store; a mission that sends several APIDs needs one store per APID.
  *
  * @param s    Initialised store.
  * @param pkt  Packet bytes to copy in.

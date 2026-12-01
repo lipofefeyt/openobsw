@@ -39,7 +39,7 @@ int obsw_s1_accept_success(obsw_s1_ctx_t *ctx, const obsw_tc_t *tc)
     encode_tc_ref(tc, data);
     uint16_t seq = ctx->msg_counter;
     ctx->msg_counter++;
-    return obsw_pus_tm_build(ctx->tm_store, ctx->apid, seq,
+    return obsw_pus_tm_build(ctx->tm_store, ctx->apid,
                              1, 1, seq, 0, ctx->timestamp,
                              data, sizeof(data));
 }
@@ -56,7 +56,7 @@ int obsw_s1_accept_failure(obsw_s1_ctx_t *ctx, const obsw_tc_t *tc,
     data[5] = (uint8_t)(failure_code & 0xFFU);
     uint16_t seq = ctx->msg_counter;
     ctx->msg_counter++;
-    return obsw_pus_tm_build(ctx->tm_store, ctx->apid, seq,
+    return obsw_pus_tm_build(ctx->tm_store, ctx->apid,
                              1, 2, seq, 0, ctx->timestamp,
                              data, sizeof(data));
 }
@@ -70,7 +70,7 @@ int obsw_s1_completion_success(obsw_s1_ctx_t *ctx, const obsw_tc_t *tc)
     encode_tc_ref(tc, data);
     uint16_t seq = ctx->msg_counter;
     ctx->msg_counter++;
-    return obsw_pus_tm_build(ctx->tm_store, ctx->apid, seq,
+    return obsw_pus_tm_build(ctx->tm_store, ctx->apid,
                              1, 7, seq, 0, ctx->timestamp,
                              data, sizeof(data));
 }
@@ -87,7 +87,7 @@ int obsw_s1_completion_failure(obsw_s1_ctx_t *ctx, const obsw_tc_t *tc,
     data[5] = (uint8_t)(failure_code & 0xFFU);
     uint16_t seq = ctx->msg_counter;
     ctx->msg_counter++;
-    return obsw_pus_tm_build(ctx->tm_store, ctx->apid, seq,
+    return obsw_pus_tm_build(ctx->tm_store, ctx->apid,
                              1, 8, seq, 0, ctx->timestamp,
                              data, sizeof(data));
 }
