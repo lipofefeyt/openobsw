@@ -12,7 +12,6 @@
 
 int obsw_pus_tm_build(obsw_tm_store_t *store,
                       uint16_t apid,
-                      uint16_t seq_count,
                       uint8_t svc,
                       uint8_t subsvc,
                       uint16_t msg_counter,
@@ -47,7 +46,7 @@ int obsw_pus_tm_build(obsw_tm_store_t *store,
         .sec_hdr_flag = 1,
         .apid = apid,
         .seq_flags = OBSW_SP_SEQ_UNSEGMENTED,
-        .seq_count = seq_count,
+        .seq_count = 0, /* assigned by the TM store (obsw_tm_store_enqueue) */
         .data_len = pkt_data_len,
     };
     (void)obsw_sp_encode_primary(&hdr, buf);

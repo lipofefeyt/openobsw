@@ -253,6 +253,123 @@ void test_init_clears_lock(void)
     TEST_ASSERT_EQUAL_INT(0, p.locks);
 }
 
+/* ---- Packet sequence count (#151) --------------------------------------- */
+
+/* A 7-byte TM packet whose header claims sequence count 0x2AAA. */
+static void make_packet(uint8_t *pkt, uint8_t flags)
+{
+    const uint8_t p[7] = {0x09, 0x03, (uint8_t)(flags | 0x2AU), 0xAA, 0x00, 0x00, 0x5A};
+    (void)memcpy(pkt, p, sizeof(p));
+}
+
+static uint16_t seq_of(const uint8_t *pkt)
+{
+    return (uint16_t)(((uint16_t)(pkt[2] & 0x3FU) << 8) | pkt[3]);
+}
+
+static uint16_t dequeue_seq(obsw_tm_store_t *s, uint8_t *out)
+{
+    uint16_t len = 0;
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_dequeue(s, out, 16, &len));
+    TEST_ASSERT_EQUAL_UINT16(7, len);
+    return seq_of(out);
+}
+
+/* @verifies OBSW-SRS-053 */
+void test_seq_count_assigned_in_enqueue_order(void)
+{
+    obsw_tm_store_t s;
+    uint8_t pkt[7];
+    uint8_t out[16];
+
+    obsw_tm_store_init(&s);
+    make_packet(pkt, 0xC0U); /* unsegmented */
+    for (int i = 0; i < 3; i++) {
+        TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    }
+    for (uint16_t want = 0; want < 3U; want++) {
+        TEST_ASSERT_EQUAL_UINT16(want, dequeue_seq(&s, out));
+        TEST_ASSERT_EQUAL_HEX8(0xC0, out[2] & 0xC0U);       /* flags kept */
+        TEST_ASSERT_EQUAL_HEX8(0x09, out[0]);               /* rest untouched */
+        TEST_ASSERT_EQUAL_HEX8(0x5A, out[6]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x2A, pkt[2] & 0x3FU);           /* caller's copy untouched */
+}
+
+/* @verifies OBSW-SRS-053 */
+void test_seq_count_gap_when_full(void)
+{
+    obsw_tm_store_t s;
+    uint8_t pkt[7];
+    uint8_t out[16];
+
+    obsw_tm_store_init(&s);
+    make_packet(pkt, 0xC0U);
+    for (unsigned i = 0; i < OBSW_TM_STORE_SLOTS - 1U; i++) {
+        TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    }
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_ERR_FULL, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    TEST_ASSERT_EQUAL_UINT16(0, dequeue_seq(&s, out));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    for (unsigned i = 1; i < OBSW_TM_STORE_SLOTS - 1U; i++) {
+        TEST_ASSERT_EQUAL_UINT16(i, dequeue_seq(&s, out));
+    }
+    /* The rejected packet took count SLOTS - 1, so the next one is SLOTS */
+    TEST_ASSERT_EQUAL_UINT16(OBSW_TM_STORE_SLOTS, dequeue_seq(&s, out));
+}
+
+/* @verifies OBSW-SRS-053 */
+void test_seq_count_wraps_at_14_bits(void)
+{
+    obsw_tm_store_t s;
+    uint8_t pkt[7];
+    uint8_t out[16];
+
+    obsw_tm_store_init(&s);
+    s.seq_count = 0x3FFFU;
+    make_packet(pkt, 0x40U); /* first segment: flags must survive the wrap */
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    TEST_ASSERT_EQUAL_UINT16(0x3FFF, dequeue_seq(&s, out));
+    TEST_ASSERT_EQUAL_HEX8(0x40, out[2] & 0xC0U);
+    TEST_ASSERT_EQUAL_UINT16(0, dequeue_seq(&s, out));
+}
+
+/* Shorter than a primary header: stored as given, no count taken. */
+/* @verifies OBSW-SRS-053 */
+void test_seq_count_skips_short_packets(void)
+{
+    obsw_tm_store_t s;
+    uint8_t shortpkt[4] = {0xDE, 0xAD, 0xBE, 0xEF};
+    uint8_t pkt[7];
+    uint8_t out[16];
+    uint16_t len = 0;
+
+    obsw_tm_store_init(&s);
+    make_packet(pkt, 0xC0U);
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, shortpkt, 4));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_dequeue(&s, out, sizeof(out), &len));
+    TEST_ASSERT_EQUAL_MEMORY(shortpkt, out, 4);
+    TEST_ASSERT_EQUAL_UINT16(0, dequeue_seq(&s, out));
+}
+
+/* init restarts the count. */
+/* @verifies OBSW-SRS-053 */
+void test_seq_count_reset_by_init(void)
+{
+    obsw_tm_store_t s;
+    uint8_t pkt[7];
+    uint8_t out[16];
+
+    obsw_tm_store_init(&s);
+    make_packet(pkt, 0xC0U);
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    obsw_tm_store_init(&s);
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue(&s, pkt, sizeof(pkt)));
+    TEST_ASSERT_EQUAL_UINT16(0, dequeue_seq(&s, out));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -267,5 +384,10 @@ int main(void)
     RUN_TEST(test_lock_balanced_on_every_path);
     RUN_TEST(test_lock_nests_inside_caller_lock);
     RUN_TEST(test_init_clears_lock);
+    RUN_TEST(test_seq_count_assigned_in_enqueue_order);
+    RUN_TEST(test_seq_count_gap_when_full);
+    RUN_TEST(test_seq_count_wraps_at_14_bits);
+    RUN_TEST(test_seq_count_skips_short_packets);
+    RUN_TEST(test_seq_count_reset_by_init);
     return UNITY_END();
 }

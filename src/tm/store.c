@@ -1,5 +1,8 @@
 #include "obsw/tm/store.h"
+#include "obsw/ccsds/space_packet.h"
 #include <string.h>
+
+#define SEQ_COUNT_MASK 0x3FFFU /* CCSDS packet sequence count: 14 bits */
 
 int obsw_tm_store_init(obsw_tm_store_t *s)
 {
@@ -11,6 +14,7 @@ int obsw_tm_store_init(obsw_tm_store_t *s)
     s->lock     = NULL;
     s->unlock   = NULL;
     s->lock_ctx = NULL;
+    s->seq_count = 0;
     return OBSW_TM_OK;
 }
 
@@ -57,11 +61,23 @@ int obsw_tm_store_enqueue(obsw_tm_store_t *s, const uint8_t *pkt, uint16_t len)
     /* Several producers may share the store: the full check, the slot copy
      * and the head update must not interleave with another enqueue (#150). */
     int rc = OBSW_TM_OK;
+    bool has_header = (len >= OBSW_SP_PRIMARY_HEADER_LEN);
     store_lock(s);
+    uint16_t seq = s->seq_count;
+    if (has_header) {
+        /* Taken even when the store is full: the loss shows as a gap (#151) */
+        s->seq_count = (uint16_t)((seq + 1U) & SEQ_COUNT_MASK);
+    }
     if (next_slot(s->head) == s->tail) {
         rc = OBSW_TM_ERR_FULL;
     } else {
-        (void)memcpy(s->slots[s->head].data, pkt, len);
+        uint8_t *d = s->slots[s->head].data;
+        (void)memcpy(d, pkt, len);
+        if (has_header) {
+            /* Bytes 2-3: sequence flags (2 bits) and sequence count (14 bits) */
+            d[2] = (uint8_t)((d[2] & 0xC0U) | ((uint8_t)(seq >> 8) & 0x3FU));
+            d[3] = (uint8_t)(seq & 0xFFU);
+        }
         s->slots[s->head].len = len;
         s->head = next_slot(s->head);
     }

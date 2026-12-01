@@ -49,6 +49,16 @@ target has run on flight hardware.
 - **On STM32H7 FreeRTOS, TM time is verified by inspection only.** No test
   checks it on the target.
 
+## PUS services
+
+- **The PUS message type counter is kept per service context, not per
+  message type.** PUS-C counts each message type (service and subtype); openobsw
+  counts per service context, so TM(1,1) and TM(1,7) share one count, and on
+  STM32H7 FreeRTOS the PUS task (for S12 events), FDIR and the Mode Manager
+  each count their TM(5,x) separately. The CCSDS packet sequence count is not
+  affected: since #151 the TM store assigns it, one count for all TM
+  (OBSW-SRS-053).
+
 ## STM32H7 FreeRTOS
 
 - **TM of a telecommand arrives after the end-of-tick marker.** The TMTC task
@@ -64,10 +74,6 @@ target has run on flight hardware.
   with it, but the board has not run it yet, so the extra interrupt latency
   (one copy of up to {{ OBSW_TM_MAX_PACKET_LEN }} B per enqueue or dequeue) is not measured
   ([#150](https://github.com/lipofefeyt/openobsw/issues/150)).
-- **S5 message counters are kept per context.** The PUS task (for S12
-  events), FDIR and the Mode Manager each have their own S5 context, so
-  TM(5,x) from different tasks can repeat a message count on the same APID
-  ([#151](https://github.com/lipofefeyt/openobsw/issues/151)).
 - **The S12-to-SAFE locking (#128) is argued, not tested.** The races it closes
   have not been provoked by a test, and it has run in Renode only, not on a
   board.

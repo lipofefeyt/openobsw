@@ -30,6 +30,15 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **TM packet sequence counts no longer repeat** (#151, OBSW-SRS-053). Every
+  PUS service passed its own message counter as the CCSDS packet sequence
+  count, so on every target TM on APID 0x103 repeated counts: a ping gave
+  TM(1,1) and TM(17,2) both count 0. The TM store now assigns the count when
+  a packet enters it, under its lock, so all services and FreeRTOS tasks
+  share one sequence in downlink order; a packet the store has no room for
+  still takes a count, so the loss shows as a gap. `obsw_pus_tm_build` loses
+  its `seq_count` argument. The PUS message type counter stays per service
+  context (Known limits).
 - **`pytest test/system srdb/tests` runs in one go** (#153). The system test
   imported its helpers with `from conftest import ...`, which resolves to
   whichever `conftest.py` pytest loaded first; with `srdb/tests` in the run
