@@ -85,11 +85,6 @@ target has run on flight hardware.
   ([#70](https://github.com/lipofefeyt/openobsw/issues/70)). Until it is done,
   `bdot_gain` (0x20A0) is not retuned.
 
-## SRDB and tools
-
-- **`pytest test/system srdb/tests` in one run fails at collection**, on a
-  conftest name clash. Run the two directories separately ([#153](https://github.com/lipofefeyt/openobsw/issues/153)).
-
 ## Testing and evidence
 
 - **The Renode tests run locally only.** The scripts under `renode/` are not in

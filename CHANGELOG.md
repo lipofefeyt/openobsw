@@ -30,6 +30,12 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **`pytest test/system srdb/tests` runs in one go** (#153). The system test
+  imported its helpers with `from conftest import ...`, which resolves to
+  whichever `conftest.py` pytest loaded first; with `srdb/tests` in the run
+  that was the SRDB one, and collection failed. The stream builder, output
+  parser and constants moved to `test/system/obsw_systest.py`;
+  `conftest.py` keeps only the marker and fixtures. Removed from Known limits.
 - **STM32H7 FreeRTOS: the TM store is locked between its writers** (#150,
   OBSW-SRS-052). The PUS, FDIR and Mode Manager tasks enqueue into one
   store, and a priority-3 write could interrupt the Mode Manager's in the

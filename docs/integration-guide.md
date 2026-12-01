@@ -71,7 +71,7 @@ def read_tick(stream):
 
 Send one frame (a TC or a sensor frame), then call `read_tick()`: the host
 sim answers every frame with exactly one `0xFF`. `sim/wire_proto.py` and
-`test/system/conftest.py` are complete examples.
+`test/system/obsw_systest.py` are complete examples.
 
 ---
 
