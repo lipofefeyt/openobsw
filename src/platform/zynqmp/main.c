@@ -117,7 +117,16 @@ static uint8_t read_frame(uint8_t *buf, uint16_t bufsize, uint16_t *out_len)
     uart_getc_blocking(&lo);
 
     uint16_t len = (uint16_t)(((uint16_t)hi << 8) | lo);
-    if (len > bufsize) return 0;
+    if (len > bufsize) {
+        /* Too long to keep: read it to its end anyway, so its bytes are not
+         * parsed as new frames. Type 0 means "no action"; the frame is still
+         * answered with 0xFF (#152). */
+        uint8_t discard;
+        for (uint16_t i = 0; i < len; i++)
+            uart_getc_blocking(&discard);
+        *out_len = 0;
+        return 0;
+    }
 
     for (uint16_t i = 0; i < len; i++)
         uart_getc_blocking(&buf[i]);
@@ -288,7 +297,6 @@ int main(void)
 
     while (1) {
         uint8_t type = read_frame(frame, sizeof(frame), &frame_len);
-        if (type == 0) continue;
 
         if (type == OBSW_FRAME_TC) {
             obsw_tc_dispatcher_feed(&dispatcher, frame, frame_len);
@@ -360,7 +368,9 @@ int main(void)
             write_frame(OBSW_FRAME_ACTUATOR, act_buf, 29);
         }
 
-        uint8_t pkt[128];
+        /* Room for any packet the store holds: a smaller buffer would leave
+         * a longer packet at the head of the store, blocking all later TM. */
+        static uint8_t pkt[OBSW_TM_MAX_PACKET_LEN];
         uint16_t plen = 0;
         while (obsw_tm_store_dequeue(&tm_store, pkt,
                                      sizeof(pkt), &plen) == OBSW_TM_OK) {

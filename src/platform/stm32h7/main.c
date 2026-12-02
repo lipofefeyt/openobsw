@@ -302,8 +302,14 @@ static void system_clock_init(void)
          uint8_t lo = uart_getc();
          uint16_t frame_len = (uint16_t)((hi << 8) | lo);
 
-         if (frame_len == 0 || frame_len > 512)
+         /* A body too long to keep is still read to its end, so its bytes
+          * are not parsed as new frames, and still answered with 0xFF (#152). */
+         if (frame_len == 0 || frame_len > 512) {
+             for (uint16_t i = 0; i < frame_len; i++)
+                 (void)uart_getc();
+             uart_putc(0xFF);
              continue;
+         }
 
          uint8_t frame[512];
          for (uint16_t i = 0; i < frame_len; i++)
