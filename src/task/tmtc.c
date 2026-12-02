@@ -15,9 +15,18 @@
  * Wire protocol v4 downlink frame:
  *   [0x04][uint16 BE len][TM packet bytes]
  *   [0xFF]                                  end-of-tick
+ *
+ * Every frame is read to its end, also one too long to keep, so the stream
+ * stays in step, and every frame is answered with one 0xFF (#152). A TC that
+ * finds the PUS queue full is rejected with TM(1,2) code 0x0008 instead of
+ * being dropped without a report.
  */
 
 #include "obsw/task/tmtc.h"
+#include "obsw/pus/s1.h"
+#include "obsw/srdb_generated.h"
+#include "obsw/task/pus.h"
+#include "obsw/tc/dispatcher.h"
 #include "obsw/tm/store.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -57,6 +66,15 @@ static QueueHandle_t s_tc_queue;
 
 static uint8_t s_tm_pkt[OBSW_TM_MAX_PACKET_LEN]; /* static — keeps 1 KB off task stack */
 
+/* Static too: the queue-full report runs obsw_pus_tm_build (1 KB packet
+ * buffer on the stack), which with this item on the stack would leave too
+ * little of the 2 KB task stack. */
+static obsw_tc_frame_item_t s_item;
+
+/* Reports TCs this task cannot hand on (#152). Its own context, so the PUS
+ * task's S1 context stays single-task; both write the shared, locked store. */
+static obsw_s1_ctx_t s_s1;
+
 static obsw_io_ops_t   *s_io;
 static obsw_tm_store_t *s_tm_store;
 static obsw_dash_link_t s_link; /* written only by this task */
@@ -73,6 +91,32 @@ static uint8_t uart_getc(void)
 static void uart_write(const uint8_t *buf, uint16_t len)
 {
     s_io->write(buf, len, s_io->ctx);
+}
+
+/* Read and drop a body too long to keep, so its bytes are not parsed as
+ * new frames (#152). */
+static void uart_discard(uint16_t n)
+{
+    for (uint16_t i = 0; i < n; i++)
+        (void)uart_getc();
+}
+
+/* ── TC hand-over ─────────────────────────────────────────────────── */
+
+/* TM(1,2) code 0x0008 for a well-formed TC the PUS queue had no room for.
+ * A malformed packet gets no report, as from the dispatcher. */
+static void report_queue_full(const uint8_t *pkt, uint16_t len)
+{
+    if (obsw_tc_packet_check(pkt, len, NULL) != OBSW_TC_OK)
+        return;
+    obsw_tc_t tc = {
+        .apid       = (uint16_t)(((uint16_t)(pkt[0] & 0x07U) << 8) | pkt[1]),
+        .seq_count  = (uint16_t)(((uint16_t)(pkt[2] & 0x3FU) << 8) | pkt[3]),
+        .service    = pkt[7],
+        .subservice = pkt[8],
+    };
+    s_s1.timestamp = obsw_pus_obt_seconds();
+    (void)obsw_s1_accept_failure(&s_s1, &tc, OBSW_S1_FAIL_BUSY);
 }
 
 /* ── TM downlink ──────────────────────────────────────────────────── */
@@ -140,20 +184,23 @@ static void tmtc_task(void *param)
         uint16_t flen = (uint16_t)((uint16_t)(hi << 8) | lo);
 
         if (flen == 0 || flen > OBSW_TC_FRAME_MAX) {
+            uart_discard(flen); /* keep the stream in step (#152) */
             flush_tm();
             uart_write(&EOT, 1);
             taskYIELD();
             continue;
         }
 
-        obsw_tc_frame_item_t item;
-        item.len = flen;
+        s_item.len = flen;
         for (uint16_t i = 0; i < flen; i++)
-            item.data[i] = uart_getc();
+            s_item.data[i] = uart_getc();
 
         if (type == WIRE_TC) {
             obsw_dash_link_note_tc(&s_link);
-            xQueueSend(s_tc_queue, &item, 0); /* non-blocking; drop if PUS is backed up */
+            /* Non-blocking: this task must keep reading the UART. A TC the
+             * PUS task has no room for is reported, not dropped (#152). */
+            if (xQueueSend(s_tc_queue, &s_item, 0) != pdPASS)
+                report_queue_full(s_item.data, s_item.len);
         }
 
         flush_tm();
@@ -193,6 +240,10 @@ void obsw_tmtc_task_init(obsw_io_ops_t *io, obsw_tm_store_t *tm_store)
 {
     s_io       = io;
     s_tm_store = tm_store;
+    s_s1.tm_store    = tm_store;
+    s_s1.apid        = SRDB_APID_DEFAULT;
+    s_s1.msg_counter = 0;
+    s_s1.timestamp   = 0;
     obsw_dash_link_init(&s_link);
 
     s_tc_queue = xQueueCreateStatic(TC_QUEUE_DEPTH,

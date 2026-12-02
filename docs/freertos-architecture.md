@@ -62,12 +62,14 @@ notify from the PUS task, wakes it.
 **Uplink:** reads wire protocol v{{ OBSW_WIRE_PROTOCOL_VERSION }} frames (`[type][uint16 BE len][body]`).
 A TC frame (type `0x01`, body up to 512 B) goes on the TC queue for the PUS
 task as an `obsw_tc_frame_item_t`. The queue holds 4; when it is full the TC
-is dropped, with no report. Every other frame type is read and dropped,
-sensor frames included.
+is rejected with TM(1,2) code `0x0008`, from the TMTC task's own S1 context
+(OBSW-SRS-065). Every other frame type is read and dropped, sensor frames
+included, and so is the body of a frame too long to keep, so the stream stays
+in step (OBSW-SRS-247).
 
 **Downlink:** drains the TM store as `[0x04][len_hi][len_lo][packet]`, after
 each inbound frame and whenever it wakes. It writes one `0xFF` per inbound
-frame, also for a dropped frame and a bad length.
+frame, also for a dropped frame and a frame too long to keep.
 
 > **Timing:** `0xFF` is sent as soon as the TC is queued, before the PUS task
 > has run it. The TM of that TC is sent later, while TMTC is idle, so a
@@ -206,7 +208,7 @@ every target; see [Telecommands](srdb/telecommands.md).
 
 | Channel | Type | Producer | Consumer | Notes |
 |---|---|---|---|---|
-| TC queue | `QueueHandle_t`, static, 4 slots | TMTC | PUS | `obsw_tc_frame_item_t`: raw packet and 16-bit length. A TC is dropped when the queue is full |
+| TC queue | `QueueHandle_t`, static, 4 slots | TMTC | PUS | `obsw_tc_frame_item_t`: raw packet and 16-bit length. A TC that finds the queue full gets TM(1,2) code `0x0008` |
 | TM store | `obsw_tm_store_t` ring, 32 slots | PUS (prio 3), FDIR (prio 3), Mode Manager (prio 2) | TMTC (prio 4) | Each enqueue and dequeue runs in `taskENTER_CRITICAL`/`taskEXIT_CRITICAL`, set in `src/platform/stm32h7/main.c` with `obsw_tm_store_set_lock` (#150). A critical section, not a mutex, because some producers enqueue while already holding one. Tested under Renode only; see [Known limits](known-limits.md#stm32h7-freertos) |
 | AOCS HK | `obsw_aocs_hk_t`, volatile struct | AOCS | FDIR (S3) | Each field is one 32-bit write, atomic on Cortex-M7; `mag_valid` is written last |
 | Task notify | `xTaskNotify` | PUS | TMTC | Immediate TM drain after a TC or an S11/S19 run |

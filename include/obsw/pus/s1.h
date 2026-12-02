@@ -35,6 +35,7 @@ extern "C"
 #define OBSW_S1_FAIL_ILLEGAL_APP_DATA 0x0005U
 #define OBSW_S1_FAIL_MEM_ACCESS 0x0006U /**< S6 range outside allowed regions */
 #define OBSW_S1_FAIL_MODE_GATED 0x0007U /**< TC not allowed in current mode */
+#define OBSW_S1_FAIL_BUSY 0x0008U       /**< TC not taken: input queue full (#152) */
 
     /* ------------------------------------------------------------------ */
     /* Context                                                             */

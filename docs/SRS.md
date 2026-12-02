@@ -185,6 +185,10 @@ Every reference build with a mode machine shall install the mode gate (OBSW-SRS-
 **OBSW-SRS-064** `[DSP]` `IMPLEMENTED` `T`
 The software shall drop, without a response, a TC packet that cannot be parsed or lacks a PUS secondary header.
 
+**OBSW-SRS-065** `[DSP]` `IMPLEMENTED` `I`
+On the STM32H7 FreeRTOS build, a well-formed TC that arrives when the TC queue to the PUS task is full shall be rejected with TM(1,2) code `0x0008`, sent before that frame's `0xFF`, instead of being dropped without a report. *(#152)*
+*Evidence: inspection of `src/task/tmtc.c`; Renode `renode/test_framing.py --target stm32h7-freertos` (a burst of 12 pings: each gets TM(1,1) and TM(1,7), or TM(1,2) `0x0008`; local, not in CI).*
+
 ---
 
 ## 9. TC verification [S1]
@@ -193,7 +197,7 @@ The software shall drop, without a response, a TC packet that cannot be parsed o
 The software shall report TC acceptance success as TM(1,1), acceptance failure as TM(1,2), completion success as TM(1,7) and completion failure as TM(1,8), each carrying the TC packet ID and sequence control.
 
 **OBSW-SRS-081** `[S1]` `IMPLEMENTED` `T`
-TM(1,2) and TM(1,8) shall carry a 16-bit failure code: `0x0002` unknown service, `0x0003` unknown subtype, `0x0004` execution error, `0x0005` malformed or invalid application data, `0x0006` memory address not accessible, `0x0007` TC not allowed in the current mode.
+TM(1,2) and TM(1,8) shall carry a 16-bit failure code: `0x0002` unknown service, `0x0003` unknown subtype, `0x0004` execution error, `0x0005` malformed or invalid application data, `0x0006` memory address not accessible, `0x0007` TC not allowed in the current mode, `0x0008` TC not taken because the target's TC queue is full.
 
 **OBSW-SRS-082** `[S1]` `IMPLEMENTED` `T`
 Every TC handler shall issue an acceptance report (TM(1,1) or TM(1,2)) before executing, and a completion report (TM(1,7) or TM(1,8)) after a successful acceptance.
@@ -414,6 +418,10 @@ The host sim shall implement wire protocol v4, in which the sensor frame (0x02) 
 
 **OBSW-SRS-246** `[SIM]` `IMPLEMENTED` `T`
 When a sensor frame has `thermal_valid` set, the host sim shall write `obc_temperature_raw` into `obc_temperature` (S20 0x0001, SRDB raw counts) before that tick's S12 monitoring and housekeeping; when it is clear, `obc_temperature` shall keep its last value, set by an earlier frame or by TC(20,1).
+
+**OBSW-SRS-247** `[SIM]` `IMPLEMENTED` `I`
+On the targets that speak wire protocol v4 over a UART (STM32H7 FreeRTOS, STM32H7 superloop, ZynqMP), the software shall read every frame to the end of its declared length, also a frame too long to keep, whose body it shall drop, and shall answer every frame with one `0xFF`. ZynqMP shall drain TM packets up to `OBSW_TM_MAX_PACKET_LEN`. *(#152)*
+*Evidence: inspection of `src/task/tmtc.c`, `src/platform/stm32h7/main.c` and `src/platform/zynqmp/main.c`; Renode `renode/test_framing.py` on each of the three targets (local, not in CI).*
 
 **OBSW-SRS-242** `[SIM]` `IMPLEMENTED` `T`
 The host sim shall boot in SAFE.

@@ -30,6 +30,17 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **Target UARTs stay in step, and a full TC queue is reported** (#152,
+  OBSW-SRS-065, -247). On STM32H7 (FreeRTOS and superloop) and ZynqMP, a
+  frame too long to keep (over 512 B, over 256 B on ZynqMP) was not read, so
+  its body bytes were parsed as new frames; now the body is read and dropped,
+  and every frame gets one `0xFF` (the superloop sent none for a bad length,
+  ZynqMP none for a long frame). ZynqMP drains TM packets up to
+  `OBSW_TM_MAX_PACKET_LEN` instead of 128 B, so a longer packet no longer
+  blocks the TM store. On STM32H7 FreeRTOS a TC that finds the 4-deep queue
+  to the PUS task full is rejected with TM(1,2) code `0x0008`
+  (`OBSW_S1_FAIL_BUSY`, new) instead of being dropped without a report.
+  Renode test: `renode/test_framing.py`.
 - **TM packet sequence counts no longer repeat** (#151, OBSW-SRS-053). Every
   PUS service passed its own message counter as the CCSDS packet sequence
   count, so on every target TM on APID 0x103 repeated counts: a ping gave

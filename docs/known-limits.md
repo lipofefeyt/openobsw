@@ -23,13 +23,6 @@ target has run on flight hardware.
   length-prefixed packets with no type bytes and no end-of-tick marker; see
   [MSP430 framing](icd.md#msp430-framing). Its evidence is one bench run on a
   LaunchPad, with no test script.
-- **Frames that are too long desynchronise the stream** on the targets:
-  a body over 512 B on STM32H7, over 256 B on ZynqMP. The target does not read
-  the body, so it parses the body bytes as new frames. The host sim stops on a
-  body over 1024 B ([#152](https://github.com/lipofefeyt/openobsw/issues/152)).
-- **ZynqMP cannot send a TM packet over 128 B.** Such a packet would stay at
-  the head of the TM store and block all later TM. None of the services
-  ZynqMP routes produces one ([#152](https://github.com/lipofefeyt/openobsw/issues/152)).
 - **The host sim cannot raise `watchdog_expiry` (0x0010).** It kicks the
   watchdog every tick and never counts it down, so a campaign that waits for
   this event will not see it.
@@ -66,8 +59,6 @@ target has run on flight hardware.
   the PUS task produces later, while it is idle. A reader that stops at
   `0xFF` gets that TM with the next tick. See
   [Behaviour per target](icd.md#behaviour-per-target).
-- **A telecommand is dropped without a report when the TC queue is full.** The
-  queue holds 4 ([#152](https://github.com/lipofefeyt/openobsw/issues/152)).
 - **The TM store lock is tested under Renode only.** The PUS, FDIR and Mode
   Manager tasks share one TM store; since #150 every enqueue and dequeue runs
   inside a critical section (OBSW-SRS-052). The STM32H7 Renode tests pass

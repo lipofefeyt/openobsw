@@ -67,10 +67,10 @@ each target does with the frames differs.
 
 | | Host sim (x86_64, aarch64) | STM32H7 FreeRTOS | STM32H7 superloop | ZynqMP |
 |---|---|---|---|---|
-| Longest body read | 1024 B; a length of 0 or over 1024 ends the sim | 512 B | 512 B | 256 B |
+| Longest body kept | 1024 B; a length of 0 or over 1024 ends the sim | 512 B; a longer body is read and dropped | 512 B; a longer body is read and dropped | 256 B; a longer body is read and dropped |
 | Sensor frame | Used, thermal fields included. Any length other than {{ OBSW_SENSOR_FRAME_LEN }} B stops the sim with exit status 2 | Dropped | Only `sim_time` is used | Used if {{ OBSW_SENSOR_FRAME_LEN }} B; thermal fields ignored |
 | Actuator frame | One per sensor frame | Never sent | Never sent | One per {{ OBSW_SENSOR_FRAME_LEN }} B sensor frame |
-| `0xFF` | One per frame read, of any type | One per frame, including a dropped sensor frame and a bad length | One per frame; none for a bad length | One per frame read |
+| `0xFF` | One per frame read, of any type | One per frame, including a dropped sensor frame and a frame too long to keep | One per frame, including a frame too long to keep | One per frame, including a frame too long to keep |
 | TM caused by a TC | Before that frame's `0xFF` | Usually after it (see below) | Before that frame's `0xFF` | Before that frame's `0xFF` |
 | Start-up text | Banner on stderr | Banner on the UART before the first frame | Banner on the UART | Banner on the UART |
 
@@ -81,8 +81,8 @@ On STM32H7 FreeRTOS, the TMTC task queues a telecommand for the PUS task and
 writes `0xFF` at once. The TM that the PUS task produces is sent while TMTC is
 idle, so a reader that stops at `0xFF` gets it with the next tick. Nothing is
 lost, but TM(1,x) of a telecommand arrives one or more ticks after it. The TC
-queue holds 4 telecommands; when it is full, a new one is dropped without a
-report.
+queue holds 4 telecommands; when it is full, a new one is rejected with
+TM(1,2) code `0x0008`.
 
 A reader of a target UART should skip text before the first frame byte: the
 start-up banner shares the UART with the frames.
