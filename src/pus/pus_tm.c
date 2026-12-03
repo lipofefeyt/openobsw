@@ -8,7 +8,6 @@
  */
 #include "obsw/pus/pus_tm.h"
 #include "obsw/ccsds/space_packet.h"
-#include <string.h>
 
 int obsw_pus_tm_build(obsw_tm_store_t *store,
                       uint16_t apid,
@@ -37,7 +36,10 @@ int obsw_pus_tm_build(obsw_tm_store_t *store,
         return OBSW_PUS_TM_ERR_TOO_LARGE;
     }
 
-    uint8_t buf[OBSW_TM_MAX_PACKET_LEN];
+    /* Headers only: the store copies them and the application data straight
+     * into its slot, so no packet-sized buffer sits on the caller's task
+     * stack (#170). */
+    uint8_t buf[OBSW_SP_PRIMARY_HEADER_LEN + OBSW_PUS_TM_SEC_HDR_LEN];
 
     /* ---- Primary header ---- */
     obsw_sp_primary_hdr_t hdr = {
@@ -64,13 +66,7 @@ int obsw_pus_tm_build(obsw_tm_store_t *store,
     p[8]  = (uint8_t)(timestamp >> 16);
     p[9]  = (uint8_t)(timestamp >> 8);
     p[10] = (uint8_t)(timestamp & 0xFFU);
-    p += OBSW_PUS_TM_SEC_HDR_LEN;
 
-    /* ---- Application data ---- */
-    if (data_len > 0U) {
-        (void)memcpy(p, data, data_len);
-    }
-
-    int rc = obsw_tm_store_enqueue(store, buf, total);
+    int rc = obsw_tm_store_enqueue_parts(store, buf, (uint16_t)sizeof(buf), data, data_len);
     return (rc == OBSW_TM_OK) ? OBSW_PUS_TM_OK : OBSW_PUS_TM_ERR_STORE;
 }

@@ -30,6 +30,16 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **Mode Manager and FDIR task stacks no longer overrun** (#170,
+  OBSW-SRS-007, -054). On STM32H7 FreeRTOS, `obsw_pus_tm_build()` kept a
+  1 KB packet buffer on the caller's stack. Each TM(5,x) mode event overran
+  the Mode Manager's 1 KB stack into the TMTC task's TC buffer. Each
+  TM(3,25) housekeeping report overran FDIR's 2 KB stack into the B-dot
+  controller state. Neither was reported, because the overflow check only
+  sees the last 16 bytes of a stack. The builder now hands its headers and
+  data to the new `obsw_tm_store_enqueue_parts()`, which copies them straight
+  into the store slot. Every task that sends TM uses about 1 KB less stack.
+  The FreeRTOS architecture page has the measured budget.
 - **Target UARTs stay in step, and a full TC queue is reported** (#152,
   OBSW-SRS-065, -247). On STM32H7 (FreeRTOS and superloop) and ZynqMP, a
   frame too long to keep (over 512 B, over 256 B on ZynqMP) was not read, so
