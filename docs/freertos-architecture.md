@@ -375,6 +375,43 @@ All FreeRTOS objects use `*Static()` variants. `configASSERT()` is enabled in
 all builds. Stack overflow detection (`configCHECK_FOR_STACK_OVERFLOW=2`)
 reports through `platform/stm32h7/freertos_hooks.c`.
 
+### Stack budget
+
+The overflow check does not catch every overflow. It looks at the last 16
+bytes of a task's stack, and only at a context switch. A function with a
+large local buffer can move the stack pointer past the end of the stack and
+write only the far end of that buffer, below the stack, leaving the 16
+checked bytes as they were. Until #170, `obsw_pus_tm_build()` kept a whole
+packet (`OBSW_TM_MAX_PACKET_LEN`, 1 KB) on the caller's stack. That overran
+two stacks without any report:
+
+- the Mode Manager's on every TM(5,x) mode event, writing the packet into the
+  TMTC task's TC buffer;
+- FDIR's on every TM(3,25) housekeeping report, writing into the B-dot
+  controller state.
+
+The builder now passes its 17 header bytes and the application data to
+`obsw_tm_store_enqueue_parts()`, which copies both straight into the store
+slot. Stack use measured on Renode at `fix/170-tm-build-stack`, after S8 mode
+changes and with housekeeping sets 2 and 7 enabled. It is the part of each
+stack no longer holding the `0xA5` fill byte:
+
+| Task | Stack | Used, before #170 | Used, after #170 | Worst case by call graph, after |
+|---|---|---|---|---|
+| TMTC | 2048 B | 148 B | 148 B | 248 B |
+| PUS | 4096 B | 1980 B | 900 B | about 2 KB (S6 dump, through the dispatcher) |
+| FDIR | 2048 B | 1544 B, and overran | 1304 B | 1272 B |
+| AOCS | 2048 B | 392 B | 336 B | 296 B |
+| Mode Manager | 1024 B | 412 B, and overran | 536 B | 504 B |
+
+The "before" figures for FDIR and the Mode Manager count only the bytes inside
+the stack. The overrun was found by packet headers in the memory below it.
+The call-graph figures come from GCC `-fstack-usage -fcallgraph-info=su` and
+follow direct calls only. The measured figures also include the frame
+FreeRTOS saves at a context switch. A frame that grows past the margin would
+again go undetected, so recheck these figures when a task gains a deep call
+path or a large local buffer.
+
 ---
 
 ## Build

@@ -51,12 +51,23 @@ static size_t next_slot(size_t idx)
 
 int obsw_tm_store_enqueue(obsw_tm_store_t *s, const uint8_t *pkt, uint16_t len)
 {
-    if (!s || !pkt) {
+    return obsw_tm_store_enqueue_parts(s, pkt, len, NULL, 0U);
+}
+
+int obsw_tm_store_enqueue_parts(obsw_tm_store_t *s,
+                                const uint8_t *head,
+                                uint16_t head_len,
+                                const uint8_t *body,
+                                uint16_t body_len)
+{
+    if (!s || !head || ((body_len > 0U) && !body)) {
         return OBSW_TM_ERR_NULL;
     }
-    if (len > OBSW_TM_MAX_PACKET_LEN) {
+    if ((head_len > OBSW_TM_MAX_PACKET_LEN) ||
+        (body_len > (uint16_t)(OBSW_TM_MAX_PACKET_LEN - head_len))) {
         return OBSW_TM_ERR_TOO_LARGE;
     }
+    uint16_t len = (uint16_t)(head_len + body_len);
 
     /* Several producers may share the store: the full check, the slot copy
      * and the head update must not interleave with another enqueue (#150). */
@@ -72,7 +83,10 @@ int obsw_tm_store_enqueue(obsw_tm_store_t *s, const uint8_t *pkt, uint16_t len)
         rc = OBSW_TM_ERR_FULL;
     } else {
         uint8_t *d = s->slots[s->head].data;
-        (void)memcpy(d, pkt, len);
+        (void)memcpy(d, head, head_len);
+        if (body_len > 0U) {
+            (void)memcpy(d + head_len, body, body_len);
+        }
         if (has_header) {
             /* Bytes 2-3: sequence flags (2 bits) and sequence count (14 bits) */
             d[2] = (uint8_t)((d[2] & 0xC0U) | ((uint8_t)(seq >> 8) & 0x3FU));

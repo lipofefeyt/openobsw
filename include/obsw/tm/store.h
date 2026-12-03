@@ -91,6 +91,29 @@ int obsw_tm_store_enqueue(obsw_tm_store_t *s,
                            const uint8_t *pkt, uint16_t len);
 
 /**
+ * Enqueue a TM packet given as two pieces: @p head then @p body.
+ *
+ * Same as obsw_tm_store_enqueue() on the concatenation, including the
+ * sequence count, but the pieces are copied straight into the slot, so the
+ * caller needs no packet-sized buffer of its own (#170). obsw_pus_tm_build()
+ * passes its headers as @p head and the application data as @p body.
+ *
+ * @param s         Initialised store.
+ * @param head      First bytes of the packet (normally the headers).
+ * @param head_len  Length of @p head.
+ * @param body      Rest of the packet; may be NULL when @p body_len is 0.
+ * @param body_len  Length of @p body.
+ * @return OBSW_TM_OK, OBSW_TM_ERR_NULL, OBSW_TM_ERR_FULL, or
+ *         OBSW_TM_ERR_TOO_LARGE (@p head_len + @p body_len over
+ *         OBSW_TM_MAX_PACKET_LEN).
+ */
+int obsw_tm_store_enqueue_parts(obsw_tm_store_t *s,
+                                const uint8_t *head,
+                                uint16_t head_len,
+                                const uint8_t *body,
+                                uint16_t body_len);
+
+/**
  * Dequeue the oldest TM packet.
  *
  * @param s        Initialised store.

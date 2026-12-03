@@ -107,6 +107,10 @@ Buffer lengths in the core API shall be `uint16_t` so that the same code builds 
 The core library shall run without memory errors or undefined behaviour under AddressSanitizer and UndefinedBehaviorSanitizer for the full test suite.
 *Evidence: CI `asan` job.*
 
+**OBSW-SRS-007** `[GEN]` `IMPLEMENTED` `A`
+On the STM32H7 FreeRTOS build, each task's stack shall hold its worst-case use, including the TM paths it sends, without reaching the end of the stack. *(#170)*
+*Evidence: Renode measurement and call-graph analysis in [FreeRTOS architecture, Stack budget](freertos-architecture.md#stack-budget).*
+
 ---
 
 ## 4. TC transfer frame [TCF]
@@ -164,6 +168,9 @@ The TM store shall run each enqueue and dequeue between a lock and an unlock cal
 
 **OBSW-SRS-053** `[TMS]` `IMPLEMENTED` `T`
 The TM store shall assign the CCSDS packet sequence count of every packet with a full primary header, under its lock, in the order packets are enqueued, starting at 0 after initialisation and wrapping modulo 2^14, keeping the packet's sequence flags. A packet rejected because the store is full shall still take a count. TM from all services and tasks that share a store therefore never repeats a count. *(#151)*
+
+**OBSW-SRS-054** `[TMS]` `IMPLEMENTED` `T`
+The TM store shall accept a packet given as two pieces, header and data, and copy both straight into its slot, with the same size limit and sequence count as a single-piece packet. `obsw_pus_tm_build()` shall use it, so building a TM packet needs no packet-sized buffer on the caller's stack. *(#170)*
 
 ---
 

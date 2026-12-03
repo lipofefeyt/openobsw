@@ -370,6 +370,55 @@ void test_seq_count_reset_by_init(void)
     TEST_ASSERT_EQUAL_UINT16(0, dequeue_seq(&s, out));
 }
 
+/* ---- Two-piece enqueue (#170) ------------------------------------------- */
+
+/* The slot holds head then body, and the count is stamped even when the
+ * primary header is split across the two pieces. */
+/* @verifies OBSW-SRS-053 */
+/* @verifies OBSW-SRS-054 */
+void test_enqueue_parts_concatenates_and_stamps(void)
+{
+    obsw_tm_store_t s;
+    uint8_t pkt[7];
+    uint8_t out[16];
+
+    obsw_tm_store_init(&s);
+    make_packet(pkt, 0xC0U);
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue_parts(&s, pkt, 6, pkt + 6, 1));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue_parts(&s, pkt, 2, pkt + 2, 5));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_OK, obsw_tm_store_enqueue_parts(&s, pkt, 7, NULL, 0));
+    for (uint16_t want = 0; want < 3U; want++) {
+        TEST_ASSERT_EQUAL_UINT16(want, dequeue_seq(&s, out));
+        TEST_ASSERT_EQUAL_HEX8(0x09, out[0]);
+        TEST_ASSERT_EQUAL_HEX8(0xC0, out[2] & 0xC0U);
+        TEST_ASSERT_EQUAL_HEX8(0x5A, out[6]);
+    }
+}
+
+/* @verifies OBSW-SRS-054 */
+void test_enqueue_parts_rejects_bad_arguments(void)
+{
+    obsw_tm_store_t s;
+    uint8_t pkt[7] = {0};
+    static uint8_t big[OBSW_TM_MAX_PACKET_LEN];
+
+    obsw_tm_store_init(&s);
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_ERR_NULL, obsw_tm_store_enqueue_parts(NULL, pkt, 7, NULL, 0));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_ERR_NULL, obsw_tm_store_enqueue_parts(&s, NULL, 0, pkt, 7));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_ERR_NULL, obsw_tm_store_enqueue_parts(&s, pkt, 7, NULL, 1));
+    /* Exactly full size fits; one byte more, split either way, does not */
+    TEST_ASSERT_EQUAL_INT(
+        OBSW_TM_OK,
+        obsw_tm_store_enqueue_parts(&s, pkt, 7, big, (uint16_t)(OBSW_TM_MAX_PACKET_LEN - 7U)));
+    TEST_ASSERT_EQUAL_INT(
+        OBSW_TM_ERR_TOO_LARGE,
+        obsw_tm_store_enqueue_parts(&s, pkt, 7, big, (uint16_t)(OBSW_TM_MAX_PACKET_LEN - 6U)));
+    TEST_ASSERT_EQUAL_INT(OBSW_TM_ERR_TOO_LARGE,
+                          obsw_tm_store_enqueue_parts(&s, big, OBSW_TM_MAX_PACKET_LEN, pkt, 1));
+    /* No count taken by a rejected call: the next packet gets 1 (0 went to the full-size one) */
+    TEST_ASSERT_EQUAL_UINT16(1, s.seq_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -389,5 +438,7 @@ int main(void)
     RUN_TEST(test_seq_count_wraps_at_14_bits);
     RUN_TEST(test_seq_count_skips_short_packets);
     RUN_TEST(test_seq_count_reset_by_init);
+    RUN_TEST(test_enqueue_parts_concatenates_and_stamps);
+    RUN_TEST(test_enqueue_parts_rejects_bad_arguments);
     return UNITY_END();
 }
