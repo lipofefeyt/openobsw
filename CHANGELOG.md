@@ -4,7 +4,22 @@ All notable changes to openobsw. Versions follow the release trains in the
 README roadmap. Releases before v0.16 are described on the
 [GitHub releases page](https://github.com/lipofefeyt/openobsw/releases).
 
-## [Unreleased]
+## [v0.21] - Robustness
+
+Fixes for the issues the documentation work found (#147 to #153), and for
+the task stack overruns found while fixing them (#170). No change to the
+wire protocol (still v4) or the SRDB content, and none to `sim/main.c`.
+Two things change for consumers:
+
+- **TM packet sequence counts** (#151): one sequence per TM store, in
+  downlink order, instead of one per service context. Consumers that
+  checked continuity per service must change; see the entry below.
+- **New TM(1,2) failure code `0x0008`** (#152), busy: TC queue full, sent by
+  STM32H7 FreeRTOS only. opensvf names it from its release after v1.4.0;
+  earlier versions report it as an unknown code.
+
+API: `obsw_pus_tm_build()` loses its `seq_count` argument;
+`obsw_tm_store_set_lock()` and `obsw_tm_store_enqueue_parts()` are new.
 
 ### Added
 
@@ -27,6 +42,10 @@ README roadmap. Releases before v0.16 are described on the
   mode gate. MISRA deviation counts re-measured at `5eda10f` (rule 15.5: 174
   to 179, no other change), with the command to repeat it; the scope line
   now names `src/ui`, which CI already checked.
+
+### Changed
+
+- Roadmap: v0.21 is Robustness; the Hardware loop train moves to v0.22.
 
 ### Fixed
 
@@ -59,7 +78,9 @@ README roadmap. Releases before v0.16 are described on the
   share one sequence in downlink order; a packet the store has no room for
   still takes a count, so the loss shows as a gap. `obsw_pus_tm_build` loses
   its `seq_count` argument. The PUS message type counter stays per service
-  context (Known limits).
+  context (Known limits). A consumer that checked continuity per service
+  with the packet sequence count must use the PUS message type counter
+  (bytes 9 and 10, 16 bits, per service context) or check the whole APID.
 - **`pytest test/system srdb/tests` runs in one go** (#153). The system test
   imported its helpers with `from conftest import ...`, which resolves to
   whichever `conftest.py` pytest loaded first; with `srdb/tests` in the run
@@ -108,6 +129,12 @@ README roadmap. Releases before v0.16 are described on the
   (#144). The `build-zynqmp` job caches the Arm aarch64-none-elf 12.3.rel1
   toolchain, retries the download, and checks it against a pinned SHA-256,
   as the MSP430 job already does.
+
+### Known limits
+
+See the [Known limits](https://openobsw.readthedocs.io/en/v0.21/known-limits/)
+page of this release. #150 still needs its board check; the TM store lock
+and the stack fix are shown under Renode only.
 
 ## [v0.20] - Documentation
 
