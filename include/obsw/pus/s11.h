@@ -71,8 +71,8 @@ void obsw_s11_init(obsw_s11_ctx_t *ctx, obsw_s1_ctx_t *s1, obsw_s11_activity_t *
 
 /**
  * TC(11,4) — insert an activity. Rejected with TM(1,2) 0x0005 if the
- * embedded TC is not a PUS TC packet of up to OBSW_S11_TC_MAX_LEN bytes or
- * is itself an S11 TC; 0x0004 when the schedule is full. A tag already in
+ * embedded TC is not a PUS TC packet with a correct CRC, of up to
+ * OBSW_S11_TC_MAX_LEN bytes, or is itself an S11 TC; 0x0004 when the schedule is full. A tag already in
  * the past is accepted and released on the next run.
  */
 int obsw_s11_insert(const obsw_tc_t *tc, obsw_tc_responder_t respond, void *ctx);

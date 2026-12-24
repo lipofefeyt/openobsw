@@ -12,6 +12,7 @@ Usage:
     act, tms = proto.recv_tick(sock)
     assert act.controller == 1
 """
+import binascii
 import socket
 import struct
 import time
@@ -45,15 +46,17 @@ def connect(host=HOST, port=PORT, timeout=TIMEOUT, banner_wait=0.5):
 
 
 def build_tc(apid, svc, subsvc, data=b""):
-    """Build a minimal PUS-C TC space packet (no TC frame wrapper needed for Renode)."""
-    pkt_len = 6 + 5 + len(data)
+    """Build a minimal PUS-C TC space packet (no TC frame wrapper needed for Renode),
+    ending in its CRC-16/CCITT packet error control (#173)."""
+    pkt_len = 6 + 5 + len(data) + 2
     header = struct.pack(">HHH",
         0x1800 | (apid & 0x7FF),
         0xC000,
         pkt_len - 7,
     )
     secondary = bytes([0x20, svc, subsvc, 0x00, 0x00])
-    return header + secondary + data
+    pkt = header + secondary + data
+    return pkt + struct.pack(">H", binascii.crc_hqx(pkt, 0xFFFF))
 
 
 def build_ping(apid=APID_DEFAULT):

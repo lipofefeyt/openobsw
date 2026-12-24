@@ -4,6 +4,31 @@ All notable changes to openobsw. Versions follow the release trains in the
 README roadmap. Releases before v0.16 are described on the
 [GitHub releases page](https://github.com/lipofefeyt/openobsw/releases).
 
+## [Unreleased]
+
+### Fixed
+
+- **TC packet CRC checked** (#173). The dispatcher now checks the 2-byte
+  packet error control field (CRC-16/CCITT, init `0xFFFF`, big-endian, over
+  the whole packet) before the mode gate and routing. A mismatch is rejected
+  with the new TM(1,2) failure code **`0x0009`** (`OBSW_S1_FAIL_CHECKSUM`)
+  and never reaches a handler. The CRC is no longer counted in
+  `user_data_len`. `obsw_tc_packet_check()` checks it too, so S11 and S19
+  refuse to store a corrupted TC. On STM32H7 FreeRTOS a TC with a bad CRC
+  does not count as ground contact for the STANDBY timer. New requirement
+  OBSW-SRS-066.
+
+  **Breaking for ground tools:** every TC must now end with its CRC, and
+  the data length field counts it. TCs without one are dropped as
+  unparseable. The in-repo tools (`sim/wire_proto.py`, `renode/proto.py`,
+  `sim/send_ping.py`, `sim/send_orbitfabric_event.py`, `tools/ping_uart.py`,
+  `test/system`) are updated. OpenSVF's `PusTcBuilder` already adds the CRC;
+  it reports `0x0009` as an unknown code until it names it.
+
+  API: `OBSW_TC_ERR_CRC`, `OBSW_TC_REJECT_CRC` and `OBSW_TC_REJECT_MASK`
+  are new. `OBSW_TC_REJECT_*` are now values of a 3-bit field, not
+  independent bits.
+
 ## [v0.21] - Robustness
 
 Fixes for the issues the documentation work found (#147 to #153), and for

@@ -7,10 +7,10 @@ import struct
 
 import pytest
 
-from obsw_systest import (REPO, FAIL_ILLEGAL_SUBSVC, FAIL_ILLEGAL_SVC, FAIL_MEM_ACCESS,
-                          FAIL_MODE_GATED, HK_AOCS, HK_DHS_OBC, MODE_NOMINAL, MODE_SAFE,
+from obsw_systest import (REPO, FAIL_CHECKSUM, FAIL_ILLEGAL_SUBSVC, FAIL_ILLEGAL_SVC,
+                          FAIL_MEM_ACCESS, FAIL_MODE_GATED, HK_AOCS, HK_DHS_OBC, MODE_NOMINAL, MODE_SAFE,
                           PARAM_BDOT_GAIN, PARAM_OBC_TEMPERATURE, PARAM_OBC_UPTIME,
-                          Stream, parse)
+                          Stream, parse, tc_packet)
 
 DHS_OBC_FMT = ">BIBBBHB"  # mode, obt, wd, mem, health, reset, cpu (opensvf decoder)
 
@@ -292,6 +292,19 @@ def test_gain_set_by_s20_appears_in_aocs_hk_as_big_endian_float(run):
     assert gains[-1] == pytest.approx(2.0e4)
 
 
+@pytest.mark.requirement("OBSW-SRS-066")
+def test_tc_with_bad_packet_crc_is_rejected_and_not_executed(run):
+    s = Stream()
+    s.ticks(6)
+    s.nominal()
+    bad = s.tc(20, 1, struct.pack(">Hf", PARAM_BDOT_GAIN, 20000.0), corrupt=True)
+    s.ticks(12)
+    out = run(s)
+    assert [(t.subservice, t.failure_code) for t in out.s1_for(bad)] == [(2, FAIL_CHECKSUM)]
+    gains = [struct.unpack(">fff", p)[0] for p in out.hk(HK_AOCS)]
+    assert gains[-1] == pytest.approx(1.0e4)
+
+
 # ---- S3 TC(3,1) --------------------------------------------------------------
 
 @pytest.mark.requirement("OBSW-SRS-093")
@@ -401,12 +414,6 @@ def test_s12_raised_limit_events_carry_the_aux_their_srdb_entry_declares(run):
 
 
 # ---- S19 ---------------------------------------------------------------------
-
-def tc_packet(svc, sub, app=b"", seq=0x3FFF, apid=0x010):
-    """A bare PUS-C TC space packet, as stored in a TC(19,1) action."""
-    body = bytes([0x11, svc, sub, 0x00, 0x00]) + app
-    return struct.pack(">HHH", 0x1800 | apid, 0xC000 | seq, len(body) - 1) + body
-
 
 @pytest.mark.requirement("OBSW-SRS-302")
 @pytest.mark.requirement("OBSW-SRS-306")

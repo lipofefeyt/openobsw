@@ -22,6 +22,7 @@ S20 TM(20,2) application data (6 bytes at offset 17):
   [19-22] value    (BE uint32 / IEEE 754 float)
 """
 
+import binascii
 import struct
 import numpy as np
 
@@ -79,15 +80,17 @@ def read_exact(f, n):
 # =========================================================================
 
 def build_tc(apid, svc, subsvc, data=b''):
-    """Build a PUS-C TC space packet (no TC Transfer Frame wrapper)."""
-    pkt_len = 6 + 5 + len(data)
+    """Build a PUS-C TC space packet (no TC Transfer Frame wrapper),
+    ending in its CRC-16/CCITT packet error control (#173)."""
+    pkt_len = 6 + 5 + len(data) + 2
     hdr = struct.pack('>HHH',
         0x1800 | (apid & 0x7FF),
         0xC000,
         pkt_len - 7,
     )
     sec = bytes([0x20, svc, subsvc, 0x00, 0x00])
-    return hdr + sec + data
+    pkt = hdr + sec + data
+    return pkt + struct.pack('>H', binascii.crc_hqx(pkt, 0xFFFF))
 
 
 def send_tc(proc, tc_bytes):

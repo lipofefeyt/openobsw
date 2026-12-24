@@ -36,6 +36,7 @@ extern "C"
 #define OBSW_S1_FAIL_MEM_ACCESS 0x0006U /**< S6 range outside allowed regions */
 #define OBSW_S1_FAIL_MODE_GATED 0x0007U /**< TC not allowed in current mode */
 #define OBSW_S1_FAIL_BUSY 0x0008U       /**< TC not taken: input queue full (#152) */
+#define OBSW_S1_FAIL_CHECKSUM 0x0009U   /**< Packet error control mismatch (#173) */
 
     /* ------------------------------------------------------------------ */
     /* Context                                                             */
@@ -74,8 +75,9 @@ extern "C"
     /**
      * obsw_tc_responder_t that reports dispatcher rejections as TM(1,2).
      * Pass it to obsw_tc_dispatcher_init() with an obsw_s1_ctx_t as ctx.
-     * OBSW_TC_REJECT_SVC, _SUBSVC and _GATED map to OBSW_S1_FAIL_ILLEGAL_SVC,
-     * _ILLEGAL_SUBSVC and _MODE_GATED. Non-reject flags are ignored:
+     * OBSW_TC_REJECT_SVC, _SUBSVC, _CRC and _GATED map to
+     * OBSW_S1_FAIL_ILLEGAL_SVC, _ILLEGAL_SUBSVC, _CHECKSUM and _MODE_GATED.
+     * Non-reject flags are ignored:
      * handlers report their own acceptance and completion.
      */
     void obsw_s1_dispatch_responder(uint8_t flags, const obsw_tc_t *tc, void *ctx);

@@ -1,4 +1,5 @@
 #include "obsw/ccsds/space_packet.h"
+#include "obsw/ccsds/tc_frame.h"
 #include "obsw/pus/s11.h"
 #include "obsw/tm/store.h"
 #include "unity.h"
@@ -50,7 +51,7 @@ static void setup_ctx(void)
 
 static uint8_t ud[96];
 
-/* TC(11,4): tag coarse.fine | PUS TC packet svc/sub with n app bytes */
+/* TC(11,4): tag coarse.fine | PUS TC packet svc/sub with n app bytes and CRC */
 static obsw_tc_t make_insert(uint32_t coarse, uint16_t fine, uint8_t svc, uint8_t sub, uint8_t n)
 {
     ud[0] = (uint8_t)(coarse >> 24);
@@ -64,7 +65,7 @@ static obsw_tc_t make_insert(uint32_t coarse, uint16_t fine, uint8_t svc, uint8_
                                .apid         = 0x010,
                                .seq_flags    = OBSW_SP_SEQ_UNSEGMENTED,
                                .seq_count    = 5,
-                               .data_len     = (uint16_t)(4U + n)};
+                               .data_len     = (uint16_t)(6U + n)};
     obsw_sp_encode_primary(&h, ud + 6);
     ud[12] = 0x11;
     ud[13] = svc;
@@ -72,12 +73,15 @@ static obsw_tc_t make_insert(uint32_t coarse, uint16_t fine, uint8_t svc, uint8_
     ud[15] = 0;
     ud[16] = 0;
     memset(ud + 17, 0x5A, n);
+    uint16_t crc    = obsw_crc16_ccitt(ud + 6, 11U + n);
+    ud[17U + n]     = (uint8_t)(crc >> 8);
+    ud[17U + n + 1] = (uint8_t)crc;
     obsw_tc_t tc = {.apid          = 0x010,
                     .service       = 11,
                     .subservice    = 4,
                     .seq_count     = 2,
                     .user_data     = ud,
-                    .user_data_len = (uint16_t)(6U + 11U + n)};
+                    .user_data_len = (uint16_t)(6U + 13U + n)};
     return tc;
 }
 
@@ -133,7 +137,7 @@ void test_insert_stores_activity_with_sequential_ids(void)
     TEST_ASSERT_EQUAL_UINT16(1, acts[0].request_id);
     TEST_ASSERT_EQUAL_UINT16(2, acts[1].request_id);
     TEST_ASSERT_EQUAL_UINT32(100, acts[0].coarse);
-    TEST_ASSERT_EQUAL_UINT16(13, acts[0].tc_len);
+    TEST_ASSERT_EQUAL_UINT16(15, acts[0].tc_len);
 }
 
 /* @verifies OBSW-SRS-281, OBSW-SRS-083 */
@@ -152,11 +156,22 @@ void test_insert_rejects_malformed_tc(void)
     TEST_ASSERT_EQUAL_UINT8(0, s11.count);
 }
 
+/* @verifies OBSW-SRS-281, OBSW-SRS-066 */
+void test_insert_rejects_tc_with_bad_crc(void)
+{
+    setup_ctx();
+    obsw_tc_t tc = make_insert(100, 0, 17, 1, 2);
+    ud[6 + 11] ^= 0x01U; /* one flipped bit in the embedded TC's app data */
+    TEST_ASSERT_NOT_EQUAL(0, obsw_s11_insert(&tc, NULL, &s11));
+    expect_rejected(OBSW_S1_FAIL_ILLEGAL_APP_DATA);
+    TEST_ASSERT_EQUAL_UINT8(0, s11.count);
+}
+
 /* @verifies OBSW-SRS-281 */
 void test_insert_rejects_oversized_and_nested_tc(void)
 {
     setup_ctx();
-    obsw_tc_t tc = make_insert(100, 0, 17, 1, (uint8_t)(OBSW_S11_TC_MAX_LEN - 10U));
+    obsw_tc_t tc = make_insert(100, 0, 17, 1, (uint8_t)(OBSW_S11_TC_MAX_LEN - 12U));
     TEST_ASSERT_NOT_EQUAL(0, obsw_s11_insert(&tc, NULL, &s11));
     expect_rejected(OBSW_S1_FAIL_ILLEGAL_APP_DATA);
 
@@ -280,6 +295,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_insert_stores_activity_with_sequential_ids);
     RUN_TEST(test_insert_rejects_malformed_tc);
+    RUN_TEST(test_insert_rejects_tc_with_bad_crc);
     RUN_TEST(test_insert_rejects_oversized_and_nested_tc);
     RUN_TEST(test_insert_when_full_rejected);
     RUN_TEST(test_nothing_released_before_tag);

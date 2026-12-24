@@ -671,6 +671,8 @@ int main(void)
                 fprintf(stderr, "[OBSW] No route for TC\n");
             else if (rc == OBSW_TC_ERR_GATED)
                 fprintf(stderr, "[OBSW] TC not allowed in current mode\n");
+            else if (rc == OBSW_TC_ERR_CRC)
+                fprintf(stderr, "[OBSW] TC packet CRC mismatch\n");
             else if (rc != OBSW_TC_OK)
                 fprintf(stderr, "[OBSW] Dispatcher error: %d\n", rc);
 

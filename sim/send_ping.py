@@ -8,14 +8,17 @@ the binary TM response including the sync byte.
 Usage:
     python3 sim/send_ping.py
 """
+import binascii
 import struct
 import subprocess
 
 
-# TC(17,1) space packet — 11 bytes
-# Primary header: APID=0x001, seq=standalone, data_len=4 (→ payload_len=5)
+# TC(17,1) space packet — 13 bytes
+# Primary header: APID=0x001, seq=standalone, data_len=6 (→ payload_len=7)
 # PUS-C secondary: ver+ack=0x11, service=17, subservice=1, src_id=0x0000
-FRAME  = bytes([0x18,0x01, 0xC0,0x00, 0x00,0x04, 0x11, 0x11, 0x01, 0x00,0x00])
+# Packet error control: CRC-16/CCITT over the 11 bytes before it (#173)
+FRAME  = bytes([0x18,0x01, 0xC0,0x00, 0x00,0x06, 0x11, 0x11, 0x01, 0x00,0x00])
+FRAME += struct.pack(">H", binascii.crc_hqx(FRAME, 0xFFFF))
 PACKET = b'\x01' + struct.pack(">H", len(FRAME)) + FRAME
 
 
