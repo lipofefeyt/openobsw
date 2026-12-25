@@ -26,6 +26,11 @@ ram: Memory.MappedMemory @ sysbus 0x20000000
 usart3: UART.STM32F7_USART @ sysbus 0x40004800
     frequency: 120000000
 
+// IWDG — the FreeRTOS build kicks it from FDIR while every task is alive
+// (#174). LSI ~32 kHz, as on the board: prescaler /128, reload 1000 = 4 s.
+iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x58004800
+    frequency: 32000
+
 // ── Stub peripheral regions ──────────────────────────────────────────────────
 // Absorb obsw_uart_init() writes (RCC clock-enable, GPIOD pin-mux) without
 // faulting.  Reads return 0; no spin-wait loops exist in the Renode build.

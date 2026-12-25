@@ -155,6 +155,10 @@ static obsw_tmon_t       s_tmon;
 static volatile obsw_tmon_record_t s_wdg_record __attribute__((section(".noinit")));
 static uint8_t s_reset_culprit = OBSW_TMON_NONE;
 
+#ifdef OBSW_TASK_HANG_TEST
+static volatile uint32_t s_hang_task;   /* 0 = none; test builds only */
+#endif
+
 _Static_assert(SRDB_EVENT_WATCHDOG_RESET_AUX_LEN == 1U, "watchdog_reset aux layout");
 
 /* ── S3 Housekeeping ──────────────────────────────────────────────── */
@@ -427,7 +431,20 @@ void obsw_fdir_heartbeat(obsw_fdir_task_t task)
     uint32_t i = (uint32_t)task - 1U;
     if (i < TMON_TASKS)
         s_heartbeat[i]++;
+#ifdef OBSW_TASK_HANG_TEST
+    if (s_hang_task == (uint32_t)task) {
+        for (;;)
+            vTaskDelay(portMAX_DELAY);
+    }
+#endif
 }
+
+#ifdef OBSW_TASK_HANG_TEST
+void obsw_fdir_test_hang(obsw_fdir_task_t task)
+{
+    s_hang_task = (uint32_t)task;
+}
+#endif
 
 obsw_s3_ctx_t *obsw_fdir_get_s3_ctx(void)
 {

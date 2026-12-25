@@ -371,11 +371,11 @@ The software shall provide a task liveness monitor that, ticked once per cycle w
 
 **OBSW-SRS-192** `[MOD]` `IMPLEMENTED` `I`
 On the STM32H7 FreeRTOS build, the FDIR task shall kick the hardware watchdog only while the TMTC, PUS and AOCS tasks have each run a loop iteration within the last 1 s and the Mode Manager within the last 3 s, using the monitor of OBSW-SRS-191 with a 200 ms tick. Once a task is late, FDIR shall stop kicking, so the board resets within that deadline plus the 4 s watchdog timeout. *(#174)*
-*Evidence: inspection of `src/task/fdir.c` and the four task loops; not yet tested on hardware.*
+*Evidence: Renode `renode/test_task_watchdog_stm32h7.py` (image built with `OBSW_TASK_HANG_TEST=ON`: hanging each task resets the machine, a healthy image is not reset; local, not in CI); inspection of `src/task/fdir.c` and the four task loops. Not yet tested on the board.*
 
 **OBSW-SRS-193** `[MOD]` `IMPLEMENTED` `T`
 Before it stops kicking, the STM32H7 FreeRTOS build shall store the late task in memory that survives the reset, and after a hardware watchdog reset shall report the `watchdog_reset` event (`0x0011`, medium severity) once at boot, after `boot_complete`, with the task as one byte: 1 TMTC, 2 PUS, 3 AOCS, 4 MODE, or 0 when none was stored (FDIR itself stalled, or was starved by a higher-priority task). The stored task shall be read and cleared on every boot, and contents that do not form a valid record shall read as 0. *(#174)*
-*Evidence: `test_task_monitor` for the record; inspection of `src/task/fdir.c` and `src/platform/stm32h7/stm32h750.ld`; not yet tested on hardware.*
+*Evidence: `test_task_monitor` for the record; Renode `renode/test_task_watchdog_stm32h7.py` reads the record after each reset and finds the hung task; inspection of `src/task/fdir.c` for the event, which the Renode build cannot raise (it does not read the reset cause). Not yet tested on the board.*
 
 ---
 

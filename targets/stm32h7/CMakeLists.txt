@@ -33,6 +33,10 @@ option(OBSW_UART_ASCII_DEBUG "Interleave ASCII debug trace on USART3" OFF)
 # for bench A/B only.
 option(OBSW_LCD_KEEPALIVE "Periodic 200 ms LCD wake keepalive (legacy)" OFF)
 
+# Test-only: S8 function 0x7F01 makes a chosen task block forever at its
+# next heartbeat, to exercise the task watchdog (#174). Never for flight.
+option(OBSW_TASK_HANG_TEST "S8 0x7F01 hangs a task (task watchdog test only)" OFF)
+
 # LEOP autonomy: seconds in STANDBY without ground contact before the Mode
 # Manager commands SAFE (0 = SAFE immediately). Initial value of the S20
 # parameter standby_safe_timeout; a short value suits bench demos.
@@ -143,6 +147,11 @@ target_compile_definitions(obsw_stm32h7 PUBLIC
 
 if(OBSW_LCD_KEEPALIVE)
     target_compile_definitions(obsw_stm32h7 PUBLIC OBSW_LCD_KEEPALIVE)
+endif()
+
+if(OBSW_TASK_HANG_TEST)
+    target_compile_definitions(obsw_stm32h7 PUBLIC OBSW_TASK_HANG_TEST)
+    message(WARNING "OBSW_TASK_HANG_TEST=ON: S8 0x7F01 can hang a task. Test builds only.")
 endif()
 
 if(OBSW_FREERTOS)

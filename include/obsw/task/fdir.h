@@ -47,4 +47,9 @@ void          obsw_fdir_set_reset_cause(obsw_dash_reset_t cause);
 /* Called by each watched task once per loop iteration. */
 void          obsw_fdir_heartbeat(obsw_fdir_task_t task);
 
+#ifdef OBSW_TASK_HANG_TEST
+/* Test only: the task's next obsw_fdir_heartbeat() blocks forever. */
+void          obsw_fdir_test_hang(obsw_fdir_task_t task);
+#endif
+
 #endif /* OBSW_TASK_FDIR_H */

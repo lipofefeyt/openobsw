@@ -228,6 +228,12 @@ spinning TMTC starves FDIR before FDIR can see it. A spinning task also
 starves the tasks below it, which then miss their deadlines too. The
 reported task is the first one late, in the order TMTC, PUS, AOCS, MODE.
 
+**Test build:** with `-DOBSW_TASK_HANG_TEST=ON`, S8 function `0x7F01`
+(argument: task ID) makes that task block forever at its next heartbeat.
+`renode/test_task_watchdog_stm32h7.py` uses it to hang each task in turn
+under Renode, whose platform now has the STM32 IWDG model, and checks the
+reset and the record. Never enable it in a flight build.
+
 The SAFE and STANDBY TC whitelist is generated from `safe_allowed: true` in
 `srdb/data/telecommands.yaml` as `SRDB_SAFE_TC_WHITELIST` and shared by
 every target; see [Telecommands](srdb/telecommands.md).

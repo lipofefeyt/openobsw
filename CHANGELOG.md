@@ -39,8 +39,12 @@ README roadmap. Releases before v0.16 are described on the
   **`watchdog_reset` (`0x0011`, TM(5,3))** follows `boot_complete` and names
   the task in one byte (1 TMTC, 2 PUS, 3 AOCS, 4 MODE, 0 none recorded).
   The logic is a new core module, `fdir/task_monitor` (OBSW-SRS-191), with
-  unit tests; the target wiring is OBSW-SRS-192 and OBSW-SRS-193. Not yet
-  tested on the board.
+  unit tests; the target wiring is OBSW-SRS-192 and OBSW-SRS-193. Under
+  Renode, `renode/test_task_watchdog_stm32h7.py` hangs each task (test
+  build option `OBSW_TASK_HANG_TEST`, S8 function `0x7F01`) and checks the
+  reset and the record; the Renode platform gains the STM32 IWDG model and
+  the `.resc` a reset macro that reloads the image. Not yet tested on the
+  board.
 
   SRDB: new event `0x0011`. API: `obsw_fdir_heartbeat()` and
   `obsw_fdir_task_t` (`task/fdir.h`), `obsw_tmon_*` (`fdir/task_monitor.h`).
