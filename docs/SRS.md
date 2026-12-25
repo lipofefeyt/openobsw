@@ -286,11 +286,11 @@ The software shall execute the function registered under the function ID of TC(8
 The software shall reject TC(8,1) for an unknown function ID (code `0x0004`) or an argument length larger than the TC carries (code `0x0005`), without calling any function.
 
 **OBSW-SRS-142** `[S8]` `IMPLEMENTED` `T`
-The reference builds shall register function 1 to command NOMINAL, function 2 to command SAFE and function 3 to command STANDBY. The host sim and the ZynqMP build shall also register function 4 to set the pointing target (OBSW-SRS-206).
+The reference builds shall register function 1 to command NOMINAL, function 2 to command SAFE and function 3 to command STANDBY. The host sim and the ZynqMP build shall also register function 4 to set the pointing target (OBSW-SRS-206), and the host sim functions 5 and 6 to start and stop a thruster burn (OBSW-SRS-209).
 *Evidence: `test/system` on the host sim; Renode ZynqMP NOMINAL test; inspection of `src/platform/zynqmp/main.c` for function 4.*
 
 **OBSW-SRS-143** `[S8]` `IMPLEMENTED` `T`
-A function table entry may carry an argument check. When the check refuses the TC's arguments, the software shall reject the TC with TM(1,2) code `0x0005` before acceptance, without calling the function. *(#175)*
+A function table entry may carry a check. When the check refuses the TC, the software shall reject it before acceptance with TM(1,2) carrying the code the check returns (`0x0005` for bad arguments, `0x0007` when not allowed in the current mode), without calling the function. *(#175, #180)*
 
 ---
 
@@ -411,6 +411,12 @@ Entering SAFE shall set the pointing mode back to NADIR, so that a commanded tar
 **OBSW-SRS-208** `[AOC]` `IMPLEMENTED` `T`
 The host sim shall report HK set 8 (`aocs_pointing_hk`) with the pointing mode, the target quaternion in use and the attitude error from it. *(#175)*
 
+**OBSW-SRS-209** `[AOC]` `IMPLEMENTED` `T`
+TC(8,1) function 5 shall start a thruster burn from 16 bytes of arguments: duration [s] and force on the three body axes [N], each a big-endian float32. It shall be rejected with TM(1,2) code `0x0005`, giving no force, if any value is not finite, the duration is not positive, or a force component exceeds ± `thruster_max_force` (S20 `0x3021`). An accepted burn shall output its force for its duration and zero after, scaling its last, partial control step so the impulse equals force × duration; a new burn shall replace one in progress. Function 6, with no arguments, shall end any burn, so the force is zero from the next control step. *(#180)*
+
+**OBSW-SRS-210** `[AOC]` `IMPLEMENTED` `T`
+Burns shall run in NOMINAL only: function 5 shall be rejected with TM(1,2) code `0x0007` in any other mode, and leaving NOMINAL shall end a burn in progress. Function 6 shall be accepted in every mode. *(#180)*
+
 ---
 
 ## 19. Spacecraft Resource Database [SDB]
@@ -447,13 +453,16 @@ The host sim shall answer every TC frame with all TM it produces before the next
 The host sim shall emit all TM produced during a sensor tick, including housekeeping and monitoring events, before that tick's end-of-tick marker.
 
 **OBSW-SRS-245** `[SIM]` `IMPLEMENTED` `T`
-The host sim shall implement wire protocol v4, in which the sensor frame (0x02) is the 50-byte `obsw_sensor_frame_t` of `sim/sensor_inject.h` (the 47-byte v3 frame followed by `int16 obc_temperature_raw` and `uint8 thermal_valid`), print the protocol version in its start-up banner, and on a sensor frame of any other length report the length on stderr and exit with status 2.
+The host sim shall implement wire protocol v5, in which the sensor frame (0x02) is the 50-byte `obsw_sensor_frame_t` of `sim/sensor_inject.h` (the 47-byte v3 frame followed by `int16 obc_temperature_raw` and `uint8 thermal_valid`, unchanged from v4), print the protocol version in its start-up banner, and on a sensor frame of any other length report the length on stderr and exit with status 2.
 
 **OBSW-SRS-246** `[SIM]` `IMPLEMENTED` `T`
 When a sensor frame has `thermal_valid` set, the host sim shall write `obc_temperature_raw` into `obc_temperature` (S20 0x0001, SRDB raw counts) before that tick's S12 monitoring and housekeeping; when it is clear, `obc_temperature` shall keep its last value, set by an earlier frame or by TC(20,1).
 
+**OBSW-SRS-248** `[SIM]` `IMPLEMENTED` `T`
+In wire protocol v5, the actuator frame (0x03) shall be the 41-byte `obsw_actuator_frame_t`: the 29-byte v4 frame followed by the thruster force on the three body axes (float32, little-endian), which the host sim shall set each tick to the force of the burn in progress, zero otherwise. *(#180)*
+
 **OBSW-SRS-247** `[SIM]` `IMPLEMENTED` `I`
-On the targets that speak wire protocol v4 over a UART (STM32H7 FreeRTOS, STM32H7 superloop, ZynqMP), the software shall read every frame to the end of its declared length, also a frame too long to keep, whose body it shall drop, and shall answer every frame with one `0xFF`. ZynqMP shall drain TM packets up to `OBSW_TM_MAX_PACKET_LEN`. *(#152)*
+On the targets that speak wire protocol v5 over a UART (STM32H7 FreeRTOS, STM32H7 superloop, ZynqMP), the software shall read every frame to the end of its declared length, also a frame too long to keep, whose body it shall drop, and shall answer every frame with one `0xFF`. ZynqMP shall drain TM packets up to `OBSW_TM_MAX_PACKET_LEN`. *(#152)*
 *Evidence: inspection of `src/task/tmtc.c`, `src/platform/stm32h7/main.c` and `src/platform/zynqmp/main.c`; Renode `renode/test_framing.py` on each of the three targets (local, not in CI).*
 
 **OBSW-SRS-242** `[SIM]` `IMPLEMENTED` `T`

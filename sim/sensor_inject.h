@@ -81,12 +81,12 @@ typedef struct {
 #pragma pack(pop)
 
 /** Wire protocol version; printed in the start-up banner. */
-#define OBSW_WIRE_PROTOCOL_VERSION 4U
+#define OBSW_WIRE_PROTOCOL_VERSION 5U
 
 #define OBSW_SENSOR_FRAME_LEN ((uint16_t)sizeof(obsw_sensor_frame_t)) /* 50 B */
 #define OBSW_SENSOR_FRAME_LEN_V3 47U /**< v3 frame (no thermal fields), rejected */
 
-_Static_assert(sizeof(obsw_sensor_frame_t) == 50U, "obsw_sensor_frame_t must be 50 B (v4)");
+_Static_assert(sizeof(obsw_sensor_frame_t) == 50U, "obsw_sensor_frame_t must be 50 B (v4, v5)");
 
 /* ------------------------------------------------------------------ */
 /* Frame reading                                                       */
@@ -134,9 +134,15 @@ typedef struct {
     float rw_torque_z;  /**< Reaction wheel torque Z [N m] */
     uint8_t controller; /**< 0 = B-dot (SAFE), 1 = PD attitude control (NOMINAL) */
     float sim_time;     /**< sim_time of the sensor frame this answers [s] */
+    /* Thruster force, body frame (wire protocol v5, #180): the commanded burn
+     * force for this tick, 0 when no burn is in progress */
+    float thrust_x; /**< Thruster force X [N] */
+    float thrust_y; /**< Thruster force Y [N] */
+    float thrust_z; /**< Thruster force Z [N] */
 } obsw_actuator_frame_t;
 #pragma pack(pop)
 
 #define OBSW_ACTUATOR_FRAME_LEN ((uint16_t)sizeof(obsw_actuator_frame_t))
+_Static_assert(sizeof(obsw_actuator_frame_t) == 41U, "obsw_actuator_frame_t must be 41 B (v5)");
 
 #endif /* OBSW_SIM_SENSOR_INJECT_H */

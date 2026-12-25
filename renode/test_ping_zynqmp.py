@@ -4,7 +4,7 @@ renode/test_ping_zynqmp.py — Send TC(17,1) to obsw_zynqmp in Renode.
 
 Connects to the TCP terminal exposed by Renode on port 3456 and expects
 TM(1,1), TM(17,2) and TM(1,7) back. Framing and parsing come from
-renode/proto.py (wire protocol v4), as in test_ping_stm32h7.py.
+renode/proto.py (wire protocol v5), as in test_ping_stm32h7.py.
 
 Exit status: 0 if all three reports arrive, 1 otherwise (#148).
 

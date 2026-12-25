@@ -155,10 +155,10 @@ void obsw_pointing_target(const obsw_pointing_ctx_t *p, float t_s, float alt_km,
     }
 }
 
-bool obsw_pointing_s8_check(const uint8_t *args, uint8_t args_len, void *ctx)
+uint16_t obsw_pointing_s8_check(const uint8_t *args, uint8_t args_len, void *ctx)
 {
     (void)ctx;
-    return obsw_pointing_args_valid(args, args_len);
+    return obsw_pointing_args_valid(args, args_len) ? 0U : 0x0005U; /* ILLEGAL_APP_DATA */
 }
 
 int obsw_pointing_s8_set(const uint8_t *args, uint8_t args_len, void *ctx)

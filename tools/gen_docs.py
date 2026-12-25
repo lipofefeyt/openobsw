@@ -8,7 +8,7 @@ Read the Docs both do.
 
 Sources, each the single owner of its facts:
 
-  sim/sensor_inject.h        wire protocol v4: frame types, sensor and actuator frames
+  sim/sensor_inject.h        wire protocol v5: frame types, sensor and actuator frames
   srdb/data/*.yaml           parameters, events, telecommands, HK sets
   docs/SRS.md + test files   requirements and the tests that verify them (tools/trace.py)
   docs/targets.yaml          per-target support, checked against the route tables

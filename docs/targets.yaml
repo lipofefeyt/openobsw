@@ -58,7 +58,7 @@ targets:
     short: MSP430
     name: obsw_msp430 (MSP430FR5969)
     tier: 2
-    transport: UCA0 UART, 9600 baud, length-prefixed packets (not wire protocol v4)
+    transport: UCA0 UART, 9600 baud, length-prefixed packets (not wire protocol v5)
     routes: targets/msp430-fr5969/main.c
     tcs: [3/5, 3/6, 8/1, 17/1]
 

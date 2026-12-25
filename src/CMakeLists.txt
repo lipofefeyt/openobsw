@@ -23,6 +23,7 @@ add_library(obsw STATIC
     aocs/bdot.c
     aocs/adcs.c
     aocs/pointing.c
+    aocs/thruster.c
     time/obt.c
     ui/dashboard.c
 )
