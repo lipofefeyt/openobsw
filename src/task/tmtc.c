@@ -20,6 +20,12 @@
  * stays in step, and every frame is answered with one 0xFF (#152). A TC that
  * finds the PUS queue full is rejected with TM(1,2) code 0x0008 instead of
  * being dropped without a report.
+ *
+ * Bytes after the first of a frame are waited for by blocking on the RXNE
+ * interrupt, not by spinning, so the lower-priority tasks (FDIR, which kicks
+ * the IWDG, among them) run while a frame trickles in. A frame whose next
+ * byte does not arrive within TMTC_BYTE_TIMEOUT_MS is abandoned, answered
+ * with its 0xFF and counted as a framing error (#183).
  */
 
 #include "obsw/task/tmtc.h"
@@ -55,6 +61,10 @@
 
 #define TC_QUEUE_DEPTH 4U
 
+/* Longest gap allowed between two bytes of one frame (#183): about 575 byte
+ * times at 115200 baud 8N1. A frame that stalls longer is abandoned. */
+#define TMTC_BYTE_TIMEOUT_MS 50U
+
 /* ── Static allocation ────────────────────────────────────────────── */
 
 static StaticTask_t  s_tcb;
@@ -82,11 +92,25 @@ static obsw_dash_link_t s_link; /* written only by this task */
 
 /* ── UART primitives ──────────────────────────────────────────────── */
 
-static uint8_t uart_getc(void)
+/* Wait for one byte and read it. Blocks on the RXNE interrupt instead of
+ * spinning, so lower-priority tasks run meanwhile (#183). Re-arming RXNEIE
+ * with a byte already there fires the interrupt at once, and the ISR gives
+ * (counts) the notification, so ulTaskNotifyTake() cannot miss it. Any other
+ * wake-up (a PUS notification) just loops. Returns false if no byte arrived
+ * within TMTC_BYTE_TIMEOUT_MS. */
+static bool uart_getc_wait(uint8_t *b)
 {
-    uint8_t b;
-    s_io->read(&b, 1, s_io->ctx);
-    return b;
+    const TickType_t limit = pdMS_TO_TICKS(TMTC_BYTE_TIMEOUT_MS);
+    const TickType_t start = xTaskGetTickCount();
+    while (!(USART3_ISR_REG & USART_RXNE)) {
+        TickType_t waited = xTaskGetTickCount() - start;
+        if (waited >= limit)
+            return false;
+        USART3_CR1_REG |= USART_RXNEIE;
+        (void)ulTaskNotifyTake(pdTRUE, limit - waited);
+    }
+    s_io->read(b, 1, s_io->ctx);
+    return true;
 }
 
 static void uart_write(const uint8_t *buf, uint16_t len)
@@ -95,11 +119,36 @@ static void uart_write(const uint8_t *buf, uint16_t len)
 }
 
 /* Read and drop a body too long to keep, so its bytes are not parsed as
- * new frames (#152). */
-static void uart_discard(uint16_t n)
+ * new frames (#152). Returns false if the body stalls (#183). */
+static bool uart_discard(uint16_t n)
 {
-    for (uint16_t i = 0; i < n; i++)
-        (void)uart_getc();
+    uint8_t b;
+    for (uint16_t i = 0; i < n; i++) {
+        if (!uart_getc_wait(&b))
+            return false;
+    }
+    return true;
+}
+
+/* Read the rest of a frame after its type byte: length, then the body into
+ * s_item, or dropped if too long to keep. Returns false if the frame stalls;
+ * *kept is true when s_item holds the body. */
+static bool read_frame(bool *kept)
+{
+    uint8_t hi, lo;
+    *kept = false;
+    if (!uart_getc_wait(&hi) || !uart_getc_wait(&lo))
+        return false;
+    uint16_t flen = (uint16_t)((uint16_t)(hi << 8) | lo);
+    if (flen == 0 || flen > OBSW_TC_FRAME_MAX)
+        return uart_discard(flen); /* keep the stream in step (#152) */
+    s_item.len = flen;
+    for (uint16_t i = 0; i < flen; i++) {
+        if (!uart_getc_wait(&s_item.data[i]))
+            return false;
+    }
+    *kept = true;
+    return true;
 }
 
 /* ── TC hand-over ─────────────────────────────────────────────────── */
@@ -173,32 +222,25 @@ static void tmtc_task(void *param)
         /* Sleep when UART RX is empty — gives lower-priority tasks CPU time.
          * Re-arm the RXNE interrupt before sleeping so the first incoming
          * byte wakes us within microseconds (the ISR disables it again to
-         * avoid per-byte re-entry).  PUS also notifies via xTaskNotify. */
+         * avoid per-byte re-entry).  PUS also notifies, to drain TM. */
         if (!(USART3_ISR_REG & USART_RXNE)) {
             USART3_CR1_REG |= USART_RXNEIE;
-            ulTaskNotifyTake(pdFALSE, pdMS_TO_TICKS(1));
+            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1));
             flush_tm();
             continue;
         }
 
-        uint8_t  type = uart_getc();
-        uint8_t  hi   = uart_getc();
-        uint8_t  lo   = uart_getc();
-        uint16_t flen = (uint16_t)((uint16_t)(hi << 8) | lo);
-
-        if (flen == 0 || flen > OBSW_TC_FRAME_MAX) {
-            uart_discard(flen); /* keep the stream in step (#152) */
+        uint8_t type;
+        bool kept = false;
+        if (!uart_getc_wait(&type) || !read_frame(&kept)) {
+            /* Stalled mid-frame (#183): drop it, answer it, carry on */
+            obsw_dash_link_note_frame_error(&s_link);
             flush_tm();
             uart_write(&EOT, 1);
-            taskYIELD();
             continue;
         }
 
-        s_item.len = flen;
-        for (uint16_t i = 0; i < flen; i++)
-            s_item.data[i] = uart_getc();
-
-        if (type == WIRE_TC) {
+        if (kept && type == WIRE_TC) {
             obsw_dash_link_note_tc(&s_link);
             /* Non-blocking: this task must keep reading the UART. A TC the
              * PUS task has no room for is reported, not dropped (#152). */
@@ -214,16 +256,17 @@ static void tmtc_task(void *param)
 
 /* ── USART3 RX interrupt ──────────────────────────────────────────── */
 
-/* Fires on the FIRST byte of an incoming frame.  Disables itself to
- * prevent re-entry for every subsequent byte (uart_getc() polls RXNE
- * directly for the rest of the frame).  The task re-enables it when
- * it goes idle, closing the race: if RXNE is already set at that point
- * the interrupt fires immediately and the task loops without sleeping. */
+/* Fires when a byte is waiting and the task has armed RXNEIE: before it
+ * sleeps idle, or while it waits for the next byte of a frame. Disables
+ * itself so it fires once per wait, not once per byte. It gives (counts)
+ * the notification, so a byte that arrives just before the task calls
+ * ulTaskNotifyTake() still wakes it at once: with eNoAction that wake-up
+ * was lost and the task slept its whole timeout (#183). */
 void USART3_IRQHandler(void)
 {
     USART3_CR1_REG &= ~USART_RXNEIE; /* disable — task re-enables before sleep */
     BaseType_t hp = pdFALSE;
-    xTaskNotifyFromISR(s_handle, 0, eNoAction, &hp);
+    vTaskNotifyGiveFromISR(s_handle, &hp);
     portYIELD_FROM_ISR(hp);
 }
 
@@ -259,7 +302,7 @@ void obsw_tmtc_task_init(obsw_io_ops_t *io, obsw_tm_store_t *tm_store)
 
     /* Configure USART3 IRQ (39) in NVIC.
      * Priority must be >= configMAX_SYSCALL_INTERRUPT_PRIORITY so that
-     * xTaskNotifyFromISR() can be called safely from the handler.
+     * vTaskNotifyGiveFromISR() can be called safely from the handler.
      * IPR9 covers IRQs 36-39; USART3 priority sits in bits [31:24]. */
     NVIC_IPR9 = (NVIC_IPR9 & ~(0xFFU << 24)) |
                 ((uint32_t)configMAX_SYSCALL_INTERRUPT_PRIORITY << 24);

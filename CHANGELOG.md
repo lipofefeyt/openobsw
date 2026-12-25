@@ -30,6 +30,20 @@ README roadmap. Releases before v0.16 are described on the
 
 ### Fixed
 
+- **TMTC no longer busy-waits inside a frame** (#183, STM32H7 FreeRTOS).
+  After a frame's first byte, TMTC read the rest by spinning on RXNE at
+  priority 4, so FDIR could not kick the IWDG. A frame that stopped halfway,
+  or the discard of a 65,535-byte frame (about 5.7 s at 115,200 baud), reset
+  the board, and `watchdog_reset` reported no task. Every later byte is now
+  awaited by blocking on the RXNE interrupt, with a 50 ms limit; a frame that
+  stalls is abandoned, answered with one `0xFF` and counted in the new link
+  statistic `frame_err`. The RX interrupt and the PUS task now give the task
+  notification (it counts) instead of `eNoAction`, so a wake-up that arrives
+  just before TMTC waits is not lost. New requirement OBSW-SRS-249;
+  OBSW-SRS-247 and OBSW-SRS-312 updated.
+  - `renode/test_framing.py`: new checks 5 (stalled frame) and 6
+    (65,535-byte frame); its pings now carry a valid CRC (broken by #173).
+
 - **TC packet CRC checked** (#173). The dispatcher now checks the 2-byte
   packet error control field (CRC-16/CCITT, init `0xFFFF`, big-endian, over
   the whole packet) before the mode gate and routing. A mismatch is rejected

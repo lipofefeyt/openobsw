@@ -60,6 +60,13 @@ void obsw_dash_link_note_tc(obsw_dash_link_t *link)
     }
 }
 
+void obsw_dash_link_note_frame_error(obsw_dash_link_t *link)
+{
+    if (link != NULL) {
+        count_sat(&link->frame_err);
+    }
+}
+
 void obsw_dash_link_note_tm(obsw_dash_link_t *link, const uint8_t *pkt, uint16_t len)
 {
     if ((link == NULL) || (pkt == NULL)) {

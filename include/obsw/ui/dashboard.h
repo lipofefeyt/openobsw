@@ -52,6 +52,7 @@ typedef struct {
     uint32_t tc_rx;         /**< TC frames received from the link            */
     uint32_t tm_tx;         /**< TM packets sent to the link                 */
     uint32_t tc_rej;        /**< TM(1,2) and TM(1,8) failure reports sent    */
+    uint32_t frame_err;     /**< Frames abandoned mid-frame (byte timeout)   */
     bool has_last_tm;       /**< last_svc / last_subsvc are valid            */
     uint8_t last_svc;       /**< Service type of the last TM sent            */
     uint8_t last_subsvc;    /**< Subservice of the last TM sent              */
@@ -64,6 +65,9 @@ void obsw_dash_link_init(obsw_dash_link_t *link);
 
 /** Count one TC frame received from the link. */
 void obsw_dash_link_note_tc(obsw_dash_link_t *link);
+
+/** Count one frame abandoned because its bytes stopped arriving (#183). */
+void obsw_dash_link_note_frame_error(obsw_dash_link_t *link);
 
 /**
  * Count one TM packet sent and classify it. @p pkt is the full space packet
