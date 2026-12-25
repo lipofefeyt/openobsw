@@ -117,17 +117,19 @@ static uint16_t dequeue_tm12_code(void)
     return (uint16_t)((pkt.payload[15] << 8) | pkt.payload[16]);
 }
 
-/* @verifies OBSW-SRS-081, OBSW-SRS-061, OBSW-SRS-062 */
+/* @verifies OBSW-SRS-081, OBSW-SRS-061, OBSW-SRS-062, OBSW-SRS-066 */
 void test_dispatch_responder_reject_codes(void)
 {
     setup_ctx();
     obsw_s1_dispatch_responder(OBSW_TC_ACK_REJECT | OBSW_TC_REJECT_SVC, &tc, &s1);
     obsw_s1_dispatch_responder(OBSW_TC_ACK_REJECT | OBSW_TC_REJECT_SUBSVC, &tc, &s1);
     obsw_s1_dispatch_responder(OBSW_TC_ACK_REJECT | OBSW_TC_REJECT_GATED, &tc, &s1);
-    TEST_ASSERT_EQUAL_size_t(3, obsw_tm_store_count(&store));
+    obsw_s1_dispatch_responder(OBSW_TC_ACK_REJECT | OBSW_TC_REJECT_CRC, &tc, &s1);
+    TEST_ASSERT_EQUAL_size_t(4, obsw_tm_store_count(&store));
     TEST_ASSERT_EQUAL_HEX16(OBSW_S1_FAIL_ILLEGAL_SVC, dequeue_tm12_code());
     TEST_ASSERT_EQUAL_HEX16(OBSW_S1_FAIL_ILLEGAL_SUBSVC, dequeue_tm12_code());
     TEST_ASSERT_EQUAL_HEX16(OBSW_S1_FAIL_MODE_GATED, dequeue_tm12_code());
+    TEST_ASSERT_EQUAL_HEX16(OBSW_S1_FAIL_CHECKSUM, dequeue_tm12_code());
 }
 
 /* @verifies OBSW-SRS-080 */

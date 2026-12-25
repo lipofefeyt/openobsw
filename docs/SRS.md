@@ -196,6 +196,9 @@ The software shall drop, without a response, a TC packet that cannot be parsed o
 On the STM32H7 FreeRTOS build, a well-formed TC that arrives when the TC queue to the PUS task is full shall be rejected with TM(1,2) code `0x0008`, sent before that frame's `0xFF`, instead of being dropped without a report. *(#152)*
 *Evidence: inspection of `src/task/tmtc.c`; Renode `renode/test_framing.py --target stm32h7-freertos` (a burst of 12 pings: each gets TM(1,1) and TM(1,7), or TM(1,2) `0x0008`; local, not in CI).*
 
+**OBSW-SRS-066** `[DSP]` `IMPLEMENTED` `T`
+The software shall reject a TC packet whose last two bytes do not match the CRC-16/CCITT (polynomial 0x1021, initial value 0xFFFF, big-endian) computed over the rest of the packet, before the acceptance gate and routing, without calling any handler, and report it with TM(1,2) code `0x0009`. The packet error control field shall not be part of the user data passed to the handler. TCs stored by S11 and S19 shall be checked the same way when stored and again when released. *(#173)*
+
 ---
 
 ## 9. TC verification [S1]
@@ -204,7 +207,7 @@ On the STM32H7 FreeRTOS build, a well-formed TC that arrives when the TC queue t
 The software shall report TC acceptance success as TM(1,1), acceptance failure as TM(1,2), completion success as TM(1,7) and completion failure as TM(1,8), each carrying the TC packet ID and sequence control.
 
 **OBSW-SRS-081** `[S1]` `IMPLEMENTED` `T`
-TM(1,2) and TM(1,8) shall carry a 16-bit failure code: `0x0002` unknown service, `0x0003` unknown subtype, `0x0004` execution error, `0x0005` malformed or invalid application data, `0x0006` memory address not accessible, `0x0007` TC not allowed in the current mode, `0x0008` TC not taken because the target's TC queue is full.
+TM(1,2) and TM(1,8) shall carry a 16-bit failure code: `0x0002` unknown service, `0x0003` unknown subtype, `0x0004` execution error, `0x0005` malformed or invalid application data, `0x0006` memory address not accessible, `0x0007` TC not allowed in the current mode, `0x0008` TC not taken because the target's TC queue is full, `0x0009` TC packet error control (CRC) mismatch.
 
 **OBSW-SRS-082** `[S1]` `IMPLEMENTED` `T`
 Every TC handler shall issue an acceptance report (TM(1,1) or TM(1,2)) before executing, and a completion report (TM(1,7) or TM(1,8)) after a successful acceptance.
@@ -353,7 +356,7 @@ Mode values reported in telemetry shall use the SRDB `obc_mode` enumeration (STA
 In STANDBY the software shall command SAFE once `standby_safe_timeout` seconds (SRDB `0x0008`, default 300) have elapsed without ground contact; a timeout of 0 shall command SAFE on the first STANDBY tick.
 
 **OBSW-SRS-188** `[MOD]` `IMPLEMENTED` `T`
-Receiving a well-formed TC in STANDBY, whether accepted or rejected, shall restart the STANDBY countdown, and leaving STANDBY shall reset it.
+Receiving a well-formed TC in STANDBY, whether accepted or rejected, shall restart the STANDBY countdown, and leaving STANDBY shall reset it A TC rejected for its CRC (OBSW-SRS-066) is not well-formed.
 
 **OBSW-SRS-189** `[MOD]` `IMPLEMENTED` `I`
 The STM32H7 FreeRTOS build shall read the timeout from its S20 table each second, so TC(20,1) changes take effect without a restart, and shall initialise it from the build option `OBSW_STANDBY_SAFE_TIMEOUT_S`.

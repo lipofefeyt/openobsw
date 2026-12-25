@@ -9,6 +9,7 @@ loaded first, and with srdb/tests in the same run that is the wrong one (#153).
 
 from __future__ import annotations
 
+import binascii
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,6 +35,7 @@ FAIL_ILLEGAL_SUBSVC = 0x0003
 FAIL_ILLEGAL_APP_DATA = 0x0005
 FAIL_MEM_ACCESS = 0x0006
 FAIL_MODE_GATED = 0x0007
+FAIL_CHECKSUM = 0x0009
 
 # obc_mode enumeration (srdb/data/parameters.yaml)
 MODE_STANDBY, MODE_SAFE, MODE_NOMINAL = 0, 1, 2
@@ -74,6 +76,14 @@ class Output:
                 if t.service == 3 and t.subservice == 25 and t.app[0] == set_id]
 
 
+def tc_packet(svc: int, sub: int, app: bytes = b"", seq: int = 0x3FFF,
+              apid: int = 0x010) -> bytes:
+    """A PUS-C TC space packet ending in its CRC-16/CCITT (#173)."""
+    body = bytes([0x11, svc, sub, 0x00, 0x00]) + app
+    pkt = struct.pack(">HHH", 0x1800 | apid, 0xC000 | seq, len(body) + 1) + body
+    return pkt + struct.pack(">H", binascii.crc_hqx(pkt, 0xFFFF))
+
+
 class Stream:
     """Builds a wire protocol v4 input stream."""
 
@@ -82,11 +92,14 @@ class Stream:
         self.seq = 0
         self.sim_time = 0.0
 
-    def tc(self, svc: int, sub: int, app: bytes = b"", apid: int = 0x010) -> int:
-        """Append a PUS-C TC; returns its sequence count."""
+    def tc(self, svc: int, sub: int, app: bytes = b"", apid: int = 0x010,
+           corrupt: bool = False) -> int:
+        """Append a PUS-C TC; returns its sequence count. With corrupt, one bit
+        of the last application data byte is flipped after the CRC is computed."""
         self.seq += 1
-        body = bytes([0x11, svc, sub, 0x00, 0x00]) + app
-        pkt = struct.pack(">HHH", 0x1800 | apid, 0xC000 | self.seq, len(body) - 1) + body
+        pkt = tc_packet(svc, sub, app, self.seq, apid)
+        if corrupt:
+            pkt = pkt[:-3] + bytes([pkt[-3] ^ 0x01]) + pkt[-2:]
         self.data += bytes([FRAME_TC]) + struct.pack(">H", len(pkt)) + pkt
         return self.seq
 

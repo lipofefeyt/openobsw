@@ -9,6 +9,7 @@ emits TM(5,3) carrying event_id 0x5001 in the packet application data.
 Usage:
     python3 sim/send_orbitfabric_event.py
 """
+import binascii
 import struct
 import subprocess
 import sys
@@ -27,7 +28,7 @@ OBSW_OF_S8_FN_REPORT_VOLTAGE_OUT_OF_BOUNDS = 0x5001
 TC = bytes([
     0x18, 0x01,  # primary header: version/type/sec-hdr/APID
     0xC0, 0x00,  # sequence flags/count
-    0x00, 0x07,  # data length = 8 bytes - 1
+    0x00, 0x09,  # data length = 10 bytes - 1 (incl. CRC)
     0x11,        # PUS version / ack flags
     0x08,        # service = 8
     0x01,        # subservice = 1
@@ -36,6 +37,7 @@ TC = bytes([
     OBSW_OF_S8_FN_REPORT_VOLTAGE_OUT_OF_BOUNDS & 0xFF,
     0x00,        # args_len = 0
 ])
+TC += struct.pack(">H", binascii.crc_hqx(TC, 0xFFFF))  # packet error control (#173)
 
 FRAME = b"\x01" + struct.pack(">H", len(TC)) + TC
 
