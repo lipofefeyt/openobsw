@@ -52,7 +52,7 @@ int obsw_tc_packet_check(const uint8_t *pkt, size_t len, uint8_t *service)
     }
     obsw_sp_packet_t sp;
     if ((obsw_sp_parse(pkt, len, &sp) != OBSW_SP_OK) || (sp.hdr.type != OBSW_SP_TYPE_TC) ||
-        (sp.hdr.sec_hdr_flag == 0U) || (sp.payload_len < PUS_TC_SEC_HDR_LEN + PUS_TC_PEC_LEN)) {
+        (sp.hdr.sec_hdr_flag == 0U) || (sp.payload_len < (PUS_TC_SEC_HDR_LEN + PUS_TC_PEC_LEN))) {
         return OBSW_TC_ERR_PARSE;
     }
     if (!pec_ok(pkt, &sp)) {
@@ -96,7 +96,7 @@ int obsw_tc_dispatcher_feed(obsw_tc_dispatcher_t *d,
     }
 
     /* Extract PUS secondary header fields */
-    if (!pkt.hdr.sec_hdr_flag || (pkt.payload_len < PUS_TC_SEC_HDR_LEN + PUS_TC_PEC_LEN))
+    if (!pkt.hdr.sec_hdr_flag || (pkt.payload_len < (PUS_TC_SEC_HDR_LEN + PUS_TC_PEC_LEN)))
     {
         return OBSW_TC_ERR_PARSE;
     }
