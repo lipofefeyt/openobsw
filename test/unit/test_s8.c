@@ -48,10 +48,18 @@ static int fn_failing(const uint8_t *args, uint8_t args_len, void *ctx)
     return -1;
 }
 
+/* Accepts only a single argument byte equal to 0x42 */
+static bool check_0x42(const uint8_t *args, uint8_t args_len, void *ctx)
+{
+    (void)ctx;
+    return (args_len == 1U) && (args[0] == 0x42U);
+}
+
 static obsw_s8_entry_t table[] = {
     {.function_id = OBSW_S8_FN_RECOVER_NOMINAL, .fn = fn_recover, .ctx = &fsm},
     {.function_id = 99, .fn = fn_failing, .ctx = NULL},
     {.function_id = 7, .fn = fn_record, .ctx = NULL},
+    {.function_id = 8, .fn = fn_record, .ctx = NULL, .check = check_0x42},
 };
 
 static void setup_ctx(void)
@@ -72,7 +80,7 @@ static void setup_ctx(void)
     s8.msg_counter = 0;
     s8.timestamp   = 0;
     s8.table       = table;
-    s8.table_len   = 3;
+    s8.table_len   = 4;
 }
 
 /* Build TC(8,1) with given function_id and no args */
@@ -224,6 +232,29 @@ void test_null_ctx_returns_error(void)
     TEST_ASSERT_NOT_EQUAL(0, obsw_s8_perform(&tc, NULL, NULL));
 }
 
+/* @verifies OBSW-SRS-143, OBSW-SRS-083 */
+void test_check_refuses_arguments_before_acceptance(void)
+{
+    setup_ctx();
+    uint8_t ud[4] = {0x00, 0x08, 0x01, 0x41}; /* fn 8, one arg byte 0x41 */
+    obsw_tc_t tc = {.apid = 0x010, .service = 8, .subservice = 1, .seq_count = 1,
+                    .user_data = ud, .user_data_len = 4};
+    TEST_ASSERT_NOT_EQUAL(0, obsw_s8_perform(&tc, NULL, &s8));
+    TEST_ASSERT_EQUAL_INT(0, fn_call_count);
+    TEST_ASSERT_EQUAL_size_t(1, obsw_tm_store_count(&store));
+    uint8_t buf[256];
+    obsw_sp_packet_t pkt = dequeue_pkt(buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_UINT8(2, pkt.payload[2]); /* TM(1,2) */
+    TEST_ASSERT_EQUAL_HEX16(OBSW_S1_FAIL_ILLEGAL_APP_DATA,
+                            (uint16_t)((pkt.payload[15] << 8) | pkt.payload[16]));
+
+    setup_ctx();
+    ud[3] = 0x42; /* accepted by the check */
+    TEST_ASSERT_EQUAL_INT(0, obsw_s8_perform(&tc, NULL, &s8));
+    TEST_ASSERT_EQUAL_INT(1, fn_call_count);
+    TEST_ASSERT_EQUAL_size_t(2, obsw_tm_store_count(&store)); /* TM(1,1), TM(1,7) */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -236,5 +267,6 @@ int main(void)
     RUN_TEST(test_args_len_beyond_tc_rejected);
     RUN_TEST(test_truncated_user_data_rejected);
     RUN_TEST(test_unknown_function_code_is_exec_error);
+    RUN_TEST(test_check_refuses_arguments_before_acceptance);
     return UNITY_END();
 }

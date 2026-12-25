@@ -21,6 +21,7 @@
 #include "obsw/pus/s1.h"
 #include "obsw/tc/dispatcher.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -34,6 +35,7 @@ extern "C" {
 #define OBSW_S8_FN_RECOVER_NOMINAL  1U /**< SAFE → NOMINAL (ground recovery)  */
 #define OBSW_S8_FN_REQUEST_SAFE     2U /**< any → SAFE (ground safe command)  */
 #define OBSW_S8_FN_REQUEST_STANDBY  3U /**< any → STANDBY (hibernation)       */
+#define OBSW_S8_FN_SET_POINTING     4U /**< NOMINAL target: nadir or inertial (#175) */
 
 /* ------------------------------------------------------------------ */
 /* Function table                                                      */
@@ -49,11 +51,18 @@ extern "C" {
  */
 typedef int (*obsw_s8_fn_t)(const uint8_t *args, uint8_t args_len, void *ctx);
 
+/**
+ * Optional argument check, run before acceptance.
+ * @return false to reject the TC with TM(1,2) 0x0005 without calling fn.
+ */
+typedef bool (*obsw_s8_check_fn_t)(const uint8_t *args, uint8_t args_len, void *ctx);
+
 /** Single entry in the static function table. */
 typedef struct {
     uint16_t function_id;
     obsw_s8_fn_t fn;
     void *ctx;
+    obsw_s8_check_fn_t check; /**< NULL = any arguments accepted */
 } obsw_s8_entry_t;
 
 /* ------------------------------------------------------------------ */
@@ -77,7 +86,8 @@ typedef struct {
 /**
  * TC(8,1) — perform a function.
  * Looks up function_id in the table and calls the registered function.
- * Emits TM(1,1) acceptance, then TM(1,7) or TM(1,8) on completion.
+ * Emits TM(1,1) acceptance, then TM(1,7) or TM(1,8) on completion. An entry
+ * whose check refuses the arguments gets TM(1,2) 0x0005 instead.
  */
 int obsw_s8_perform(const obsw_tc_t *tc, obsw_tc_responder_t respond, void *ctx);
 

@@ -22,6 +22,7 @@ add_library(obsw STATIC
     fdir/standby_timer.c
     aocs/bdot.c
     aocs/adcs.c
+    aocs/pointing.c
     time/obt.c
     ui/dashboard.c
 )

@@ -9,6 +9,7 @@
 #include "obsw/obsw.h"
 #include "obsw/aocs/bdot.h"
 #include "obsw/aocs/adcs.h"
+#include "obsw/aocs/pointing.h"
 #include "obsw/srdb_generated.h"
 #include "sensor_inject.h"
 #include "obsw/pus/s20.h"
@@ -95,6 +96,7 @@ static obsw_s11_ctx_t  s11_ctx = {0};
 static obsw_s11_activity_t s11_acts[8];
 static obsw_s6_ctx_t  s6_ctx  = {0};
 static obsw_fsm_ctx_t fsm_ctx = {0};
+static obsw_pointing_ctx_t pointing; /* NOMINAL target: nadir or commanded (#175) */
 
 /* S6 patch RAM: 4 KB at ground address 0, matching opensvf ObcEquipment's
  * S6_SIMULATED_MEMORY_SIZE so the same S6 campaign runs against both. */
@@ -155,6 +157,13 @@ static uint8_t  hk_aocs_ctrl  = 0;     /* SRDB_ENUM_AOCS_CONTROLLER_*        */
 HK_PARAMS(aocs_state_hk_params,
           {.ptr = &hk_aocs_err}, {.ptr = &hk_aocs_omega}, {.ptr = &hk_aocs_ctrl});
 
+/* AOCS pointing HK (set_id=8, #175): mode, target quaternion, error */
+static uint8_t hk_point_mode = OBSW_POINTING_NADIR; /* SRDB_ENUM_AOCS_POINTING_MODE_* */
+static float   hk_target_q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+HK_PARAMS(aocs_pointing_hk_params,
+          {.ptr = &hk_point_mode}, {.ptr = &hk_target_q[0]}, {.ptr = &hk_target_q[1]},
+          {.ptr = &hk_target_q[2]}, {.ptr = &hk_target_q[3]}, {.ptr = &hk_aocs_err});
+
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 _Static_assert(ARRAY_LEN(nominal_hk_params) == SRDB_HK_NOMINAL_HK_PARAM_COUNT, "nominal_hk layout");
 _Static_assert(ARRAY_LEN(fdir_hk_params) == SRDB_HK_FDIR_HK_PARAM_COUNT, "fdir_hk layout");
@@ -162,9 +171,14 @@ _Static_assert(ARRAY_LEN(dhs_obc_hk_params) == SRDB_HK_DHS_OBC_HK_PARAM_COUNT, "
 _Static_assert(ARRAY_LEN(aocs_hk_params) == SRDB_HK_AOCS_HK_PARAM_COUNT, "aocs_hk layout");
 _Static_assert(ARRAY_LEN(aocs_state_hk_params) == SRDB_HK_AOCS_STATE_HK_PARAM_COUNT,
                "aocs_state_hk layout");
+_Static_assert(ARRAY_LEN(aocs_pointing_hk_params) == SRDB_HK_AOCS_POINTING_HK_PARAM_COUNT,
+               "aocs_pointing_hk layout");
+_Static_assert(OBSW_POINTING_NADIR == SRDB_ENUM_AOCS_POINTING_MODE_NADIR &&
+               OBSW_POINTING_INERTIAL == SRDB_ENUM_AOCS_POINTING_MODE_INERTIAL,
+               "aocs_pointing_mode enumeration");
 
-/* 5 static sets plus free slots and a parameter pool for TC(3,1) */
-#define HK_STATIC_SETS 5U
+/* 6 static sets plus free slots and a parameter pool for TC(3,1) */
+#define HK_STATIC_SETS 6U
 #define HK_SET_SLOTS   (HK_STATIC_SETS + 4U)
 static obsw_s3_param_t hk_define_pool[32];
 
@@ -179,6 +193,8 @@ static obsw_s3_set_t hk_sets[HK_SET_SLOTS] = {
      .param_count = SRDB_HK_AOCS_HK_PARAM_COUNT, .interval_ticks = 5,  .countdown = 5,  .enabled = true},
     {.set_id = SRDB_HK_AOCS_STATE_HK, .params = aocs_state_hk_params,
      .param_count = SRDB_HK_AOCS_STATE_HK_PARAM_COUNT, .interval_ticks = 5,  .countdown = 5,  .enabled = true},
+    {.set_id = SRDB_HK_AOCS_POINTING_HK, .params = aocs_pointing_hk_params,
+     .param_count = SRDB_HK_AOCS_POINTING_HK_PARAM_COUNT, .interval_ticks = 5, .countdown = 5, .enabled = true},
 };
 
 /* SRDB widths for the boot-time sets above, in the same order */
@@ -187,8 +203,10 @@ static const uint8_t hk_sizes_fdir[]       = SRDB_HK_FDIR_HK_SIZES;
 static const uint8_t hk_sizes_dhs_obc[]    = SRDB_HK_DHS_OBC_HK_SIZES;
 static const uint8_t hk_sizes_aocs[]       = SRDB_HK_AOCS_HK_SIZES;
 static const uint8_t hk_sizes_aocs_state[] = SRDB_HK_AOCS_STATE_HK_SIZES;
+static const uint8_t hk_sizes_aocs_point[] = SRDB_HK_AOCS_POINTING_HK_SIZES;
 static const uint8_t *const hk_sizes[HK_STATIC_SETS] = {
     hk_sizes_nominal, hk_sizes_fdir, hk_sizes_dhs_obc, hk_sizes_aocs, hk_sizes_aocs_state,
+    hk_sizes_aocs_point,
 };
 
 /* ------------------------------------------------------------------ */
@@ -253,6 +271,8 @@ static obsw_s8_entry_t s8_table[] = {
     {.function_id = OBSW_S8_FN_RECOVER_NOMINAL, .fn = fn_recover_nominal, .ctx = &fsm_ctx},
     {.function_id = OBSW_S8_FN_REQUEST_SAFE,    .fn = fn_request_safe,    .ctx = &fsm_ctx},
     {.function_id = OBSW_S8_FN_REQUEST_STANDBY, .fn = fn_request_standby, .ctx = &fsm_ctx},
+    {.function_id = OBSW_S8_FN_SET_POINTING,    .fn = obsw_pointing_s8_set,   .ctx = &pointing,
+     .check = obsw_pointing_s8_check},
 #ifdef OBSW_ENABLE_ORBITFABRIC_CONTRACT
     {.function_id = OBSW_OF_S8_FN_REPORT_VOLTAGE_OUT_OF_BOUNDS,
      .fn = fn_of_report_voltage_out_of_bounds, .ctx = &s5_ctx},
@@ -304,87 +324,13 @@ static float s20_get_f32(uint16_t param_id, float default_val)
 }
 
 /* ------------------------------------------------------------------ */
-/* Nadir-pointing target                                               */
-/* ------------------------------------------------------------------ */
-
-/* Compute body-to-ECI quaternion for nadir-pointing circular orbit.
- * Frame: body +z = zenith (anti-nadir), body -z = nadir (Earth-facing),
- *        body +x = along-track (velocity), body +y = orbit normal.
- * Uses Shepperd's method to convert the rotation matrix to quaternion. */
-static void compute_nadir_quat(float t_s,
-                                float alt_km, float inc_deg,
-                                obsw_quat_t *q_out)
-{
-    static const float MU_EARTH  = 3.986004418e14f;  /* m³/s² */
-    static const float R_EARTH   = 6.371e6f;          /* m     */
-    static const float DEG2RAD   = 3.14159265f / 180.0f;
-
-    float r_orbit   = R_EARTH + alt_km * 1.0e3f;
-    float omega_orb = sqrtf(MU_EARTH / (r_orbit * r_orbit * r_orbit));
-    float nu        = omega_orb * t_s;
-    float inc       = inc_deg * DEG2RAD;
-
-    /* Unit radial r̂ and unit velocity v̂ for circular orbit in ECI */
-    float r[3] = { cosf(nu),
-                   sinf(nu) * cosf(inc),
-                   sinf(nu) * sinf(inc) };
-    float v[3] = { -sinf(nu),
-                    cosf(nu) * cosf(inc),
-                    cosf(nu) * sinf(inc) };
-
-    /* Orbit-normal axis: h = r̂ × v̂  (body +y direction in ECI) */
-    float h[3] = { r[1]*v[2] - r[2]*v[1],
-                   r[2]*v[0] - r[0]*v[2],
-                   r[0]*v[1] - r[1]*v[0] };
-    float hn = sqrtf(h[0]*h[0] + h[1]*h[1] + h[2]*h[2]);
-    if (hn > 1e-10f) { h[0] /= hn; h[1] /= hn; h[2] /= hn; }
-
-    /* Rotation matrix R (body→ECI): columns are body axes expressed in ECI
-     * col 0 = body +x = v̂,  col 1 = body +y = h,  col 2 = body +z = r̂ */
-    float R[3][3] = {
-        { v[0], h[0], r[0] },
-        { v[1], h[1], r[1] },
-        { v[2], h[2], r[2] },
-    };
-
-    /* Shepperd's method: R → unit quaternion [w, x, y, z] */
-    float tr = R[0][0] + R[1][1] + R[2][2];
-    float s;
-    if (tr > 0.0f) {
-        s = 0.5f / sqrtf(tr + 1.0f);
-        q_out->w = 0.25f / s;
-        q_out->x = (R[2][1] - R[1][2]) * s;
-        q_out->y = (R[0][2] - R[2][0]) * s;
-        q_out->z = (R[1][0] - R[0][1]) * s;
-    } else if (R[0][0] > R[1][1] && R[0][0] > R[2][2]) {
-        s = 2.0f * sqrtf(1.0f + R[0][0] - R[1][1] - R[2][2]);
-        q_out->w = (R[2][1] - R[1][2]) / s;
-        q_out->x = 0.25f * s;
-        q_out->y = (R[0][1] + R[1][0]) / s;
-        q_out->z = (R[0][2] + R[2][0]) / s;
-    } else if (R[1][1] > R[2][2]) {
-        s = 2.0f * sqrtf(1.0f + R[1][1] - R[0][0] - R[2][2]);
-        q_out->w = (R[0][2] - R[2][0]) / s;
-        q_out->x = (R[0][1] + R[1][0]) / s;
-        q_out->y = 0.25f * s;
-        q_out->z = (R[2][1] + R[1][2]) / s;
-    } else {
-        s = 2.0f * sqrtf(1.0f + R[2][2] - R[0][0] - R[1][1]);
-        q_out->w = (R[1][0] - R[0][1]) / s;
-        q_out->x = (R[0][2] + R[2][0]) / s;
-        q_out->y = (R[2][1] + R[1][2]) / s;
-        q_out->z = 0.25f * s;
-    }
-    obsw_quat_normalise(q_out);
-}
-
-/* ------------------------------------------------------------------ */
 /* FDIR                                                                */
 /* ------------------------------------------------------------------ */
 
 static void on_enter_safe(void *ctx) {
     (void)ctx;
     param_safe_entry_count++;
+    obsw_pointing_reset(&pointing); /* leaving SAFE never reuses an old target (#175) */
     fprintf(stderr, "[OBSW] Entered SAFE mode\n");
 }
 
@@ -542,6 +488,7 @@ int main(void)
         .safe_tc_whitelist = safe_whitelist,
         .whitelist_len     = SRDB_SAFE_TC_COUNT,
     };
+    obsw_pointing_init(&pointing);
     obsw_fsm_init(&fsm_ctx, &fsm_cfg);
     obsw_fsm_to_safe(&fsm_ctx);   /* sim skips STANDBY auto-timeout; start in SAFE */
     mode_reported = obsw_fsm_mode(&fsm_ctx); /* the boot mode is not a transition */
@@ -730,13 +677,18 @@ int main(void)
                 bdot_ctx.config.hpf_tau     = s20_get_f32(SRDB_PARAM_BDOT_HPF_TAU,   15.0f);
 
                 if (cur_mode == OBSW_FSM_NOMINAL && sensor.st_valid && sensor.gyro_valid) {
-                    /* Update nadir target from orbital parameters (runtime-tunable via S20) */
+                    /* Target: nadir from orbital parameters (runtime-tunable via
+                     * S20), or the inertial attitude commanded with TC(8,1) fn 4 */
                     {
                         float alt_km  = s20_get_f32(SRDB_PARAM_ORBIT_ALTITUDE_KM,     550.0f);
                         float inc_deg = s20_get_f32(SRDB_PARAM_ORBIT_INCLINATION_DEG,  97.4f);
-                        obsw_quat_t q_nadir;
-                        compute_nadir_quat(sensor.sim_time, alt_km, inc_deg, &q_nadir);
-                        obsw_adcs_set_target(&adcs_ctx, &q_nadir);
+                        obsw_quat_t q_target;
+                        obsw_pointing_target(&pointing, sensor.sim_time, alt_km, inc_deg, &q_target);
+                        obsw_adcs_set_target(&adcs_ctx, &q_target);
+                        hk_target_q[0] = adcs_ctx.q_cmd.w;
+                        hk_target_q[1] = adcs_ctx.q_cmd.x;
+                        hk_target_q[2] = adcs_ctx.q_cmd.y;
+                        hk_target_q[3] = adcs_ctx.q_cmd.z;
                     }
 
                     obsw_quat_t q_meas = {
@@ -798,6 +750,7 @@ int main(void)
                 hk_obc_v5v            = (uint16_t)s20_params[2].value.u32;
                 hk_obc_uptime         = (uint32_t)sensor.sim_time;
                 hk_wd_ticks_remaining = wd_ctx.countdown;
+                hk_point_mode         = pointing.mode;
 
                 s20_params[3].value.u32 = (uint32_t)sensor.sim_time;         /* obc_uptime */
                 s20_params[4].value.u32 = (uint32_t)param_safe_entry_count;  /* safe_mode_entry_count */

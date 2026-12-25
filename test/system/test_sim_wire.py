@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import binascii
+import math
 import struct
 
 import pytest
 
-from obsw_systest import (REPO, FAIL_CHECKSUM, FAIL_ILLEGAL_SUBSVC, FAIL_ILLEGAL_SVC,
-                          FAIL_MEM_ACCESS, FAIL_MODE_GATED, HK_AOCS, HK_DHS_OBC, MODE_NOMINAL, MODE_SAFE,
+from obsw_systest import (REPO, FAIL_CHECKSUM, FAIL_ILLEGAL_APP_DATA, FAIL_ILLEGAL_SUBSVC,
+                          FAIL_ILLEGAL_SVC, FAIL_MEM_ACCESS, FAIL_MODE_GATED, HK_AOCS,
+                          HK_AOCS_POINTING, HK_DHS_OBC, MODE_NOMINAL, MODE_SAFE,
                           PARAM_BDOT_GAIN, PARAM_OBC_TEMPERATURE, PARAM_OBC_UPTIME,
                           Stream, parse, tc_packet)
 
@@ -303,6 +305,106 @@ def test_tc_with_bad_packet_crc_is_rejected_and_not_executed(run):
     assert [(t.subservice, t.failure_code) for t in out.s1_for(bad)] == [(2, FAIL_CHECKSUM)]
     gains = [struct.unpack(">fff", p)[0] for p in out.hk(HK_AOCS)]
     assert gains[-1] == pytest.approx(1.0e4)
+
+
+# ---- Pointing (#175) ---------------------------------------------------------
+
+POINTING_HK_FMT = ">Bfffff"  # mode, target q w x y z, angle error [rad]
+NADIR, INERTIAL = 0, 1
+Q_CMD = (0.5, -0.5, 0.5, 0.5)
+
+
+def nadir_quat(t, alt_km=550.0, inc_deg=97.4):
+    """Reference nadir target, as derived in src/aocs/pointing.c (body -z to
+    the Earth, +x along-track), from the frame's rotation matrix."""
+    n = math.sqrt(3.986004418e14 / (6.371e6 + alt_km * 1e3) ** 3) * t
+    i = math.radians(inc_deg)
+    r = (math.cos(n), math.sin(n) * math.cos(i), math.sin(n) * math.sin(i))
+    v = (-math.sin(n), math.cos(n) * math.cos(i), math.cos(n) * math.sin(i))
+    h = (r[1] * v[2] - r[2] * v[1], r[2] * v[0] - r[0] * v[2], r[0] * v[1] - r[1] * v[0])
+    m = ((v[0], h[0], r[0]), (v[1], h[1], r[1]), (v[2], h[2], r[2]))
+    w = math.sqrt(max(0.0, 1.0 + m[0][0] + m[1][1] + m[2][2])) / 2.0
+    return (w, (m[2][1] - m[1][2]) / (4 * w), (m[0][2] - m[2][0]) / (4 * w),
+            (m[1][0] - m[0][1]) / (4 * w))
+
+
+def same_attitude(a, b, tol=1e-4):
+    """q and -q are the same attitude."""
+    return abs(abs(sum(x * y for x, y in zip(a, b))) - 1.0) < tol
+
+
+@pytest.mark.requirement("OBSW-SRS-206")
+@pytest.mark.requirement("OBSW-SRS-208")
+def test_without_command_nominal_points_at_nadir(run):
+    s = Stream()
+    s.nominal()
+    s.attitude_ticks(10, (1.0, 0.0, 0.0, 0.0))
+    out = run(s)
+    mode, *q, err = struct.unpack(POINTING_HK_FMT, out.hk(HK_AOCS_POINTING)[-1])
+    assert mode == NADIR
+    assert same_attitude(q, nadir_quat(s.sim_time))
+    assert err > 0.1  # identity is far from nadir
+
+
+@pytest.mark.requirement("OBSW-SRS-206")
+@pytest.mark.requirement("OBSW-SRS-208")
+def test_commanded_inertial_target_is_tracked_and_reported(run):
+    s = Stream()
+    s.nominal()
+    cmd = s.set_pointing(Q_CMD)
+    s.attitude_ticks(10, Q_CMD)  # already at the target: no error, no torque
+    out = run(s)
+    assert [t.subservice for t in out.s1_for(cmd)] == [1, 7]
+    mode, *q, err = struct.unpack(POINTING_HK_FMT, out.hk(HK_AOCS_POINTING)[-1])
+    assert mode == INERTIAL
+    assert q == pytest.approx(Q_CMD, abs=1e-6)
+    assert err == pytest.approx(0.0, abs=1e-3)
+    acts = [struct.unpack("<3f3fBf", a) for k, a in out.events if k == "act"]
+    assert acts[-1][6] == 1  # PD controller
+    assert acts[-1][3:6] == pytest.approx((0.0, 0.0, 0.0), abs=1e-6)
+
+
+@pytest.mark.requirement("OBSW-SRS-206")
+@pytest.mark.requirement("OBSW-SRS-143")
+def test_non_unit_quaternion_is_refused(run):
+    s = Stream()
+    s.nominal()
+    bad = s.set_pointing((0.6, 0.6, 0.6, 0.6))  # |q| = 1.2
+    s.attitude_ticks(6, (1.0, 0.0, 0.0, 0.0))
+    out = run(s)
+    assert [(t.subservice, t.failure_code) for t in out.s1_for(bad)] == [(2, FAIL_ILLEGAL_APP_DATA)]
+    assert struct.unpack(POINTING_HK_FMT, out.hk(HK_AOCS_POINTING)[-1])[0] == NADIR
+
+
+@pytest.mark.requirement("OBSW-SRS-206")
+def test_nadir_command_returns_from_inertial(run):
+    s = Stream()
+    s.nominal()
+    s.set_pointing(Q_CMD)
+    s.attitude_ticks(6, Q_CMD)
+    back = s.set_pointing(None)
+    s.attitude_ticks(6, Q_CMD)
+    out = run(s)
+    assert [t.subservice for t in out.s1_for(back)] == [1, 7]
+    mode, *q, _ = struct.unpack(POINTING_HK_FMT, out.hk(HK_AOCS_POINTING)[-1])
+    assert mode == NADIR
+    assert same_attitude(q, nadir_quat(s.sim_time))
+
+
+@pytest.mark.requirement("OBSW-SRS-207")
+def test_leaving_safe_does_not_reuse_the_commanded_target(run):
+    s = Stream()
+    s.nominal()
+    s.set_pointing(Q_CMD)
+    s.attitude_ticks(6, Q_CMD)
+    s.tc(8, 1, struct.pack(">HB", 2, 0))  # to SAFE
+    s.attitude_ticks(6, Q_CMD)
+    s.nominal()
+    s.attitude_ticks(6, Q_CMD)
+    out = run(s)
+    mode, *q, _ = struct.unpack(POINTING_HK_FMT, out.hk(HK_AOCS_POINTING)[-1])
+    assert mode == NADIR
+    assert same_attitude(q, nadir_quat(s.sim_time))
 
 
 # ---- S3 TC(3,1) --------------------------------------------------------------

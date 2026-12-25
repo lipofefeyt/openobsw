@@ -70,7 +70,7 @@ hk_sets:
   - id: 6
     name: aocs_state_hk
     spid: 1006
-    description: "AOCS live state: attitude error from nadir, angular rate magnitude, active controller"
+    description: "AOCS live state: attitude error from the pointing target, angular rate magnitude, active controller"
     parameters:
       - aocs_angle_err_rad
       - aocs_omega_mag
@@ -90,3 +90,16 @@ hk_sets:
       - bdot_m_cmd_z
       - bdot_mag_valid
     default_interval_ticks: 10
+
+  - id: 8
+    name: aocs_pointing_hk
+    spid: 1008
+    description: "AOCS pointing (#175): pointing mode, target quaternion (body to ECI) and attitude error from it"
+    parameters:
+      - aocs_pointing_mode
+      - aocs_target_q_w
+      - aocs_target_q_x
+      - aocs_target_q_y
+      - aocs_target_q_z
+      - aocs_angle_err_rad
+    default_interval_ticks: 5

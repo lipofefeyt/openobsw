@@ -25,6 +25,7 @@ END_OF_TICK = 0xFF
 # HK set IDs and parameter IDs used by the tests (srdb/data)
 HK_DHS_OBC = 3
 HK_AOCS = 4
+HK_AOCS_POINTING = 8
 PARAM_OBC_TEMPERATURE = 0x0001
 PARAM_OBC_UPTIME = 0x0004
 PARAM_BDOT_GAIN = 0x20A0
@@ -110,6 +111,21 @@ class Stream:
             self.sim_time += dt
             thermal = struct.pack("<hB", temperature_raw or 0, temperature_raw is not None)
             self.sensor(bytes(13 + 17 + 13) + struct.pack("<f", self.sim_time) + thermal)
+
+    def attitude_ticks(self, n: int, q: tuple[float, float, float, float],
+                       dt: float = 0.1) -> None:
+        """Append n sensor frames with a valid star tracker at attitude q
+        (body to ECI, [w, x, y, z]), a valid gyro at rest and no magnetometer."""
+        for _ in range(n):
+            self.sim_time += dt
+            self.sensor(struct.pack("<3fB4fB3fBfhB", 0.0, 0.0, 0.0, 0, *q, 1,
+                                    0.0, 0.0, 0.0, 1, self.sim_time, 0, 0))
+
+    def set_pointing(self, q: tuple[float, float, float, float] | None) -> int:
+        """TC(8,1) function 4: inertial target q, or back to nadir when None."""
+        if q is None:
+            return self.tc(8, 1, struct.pack(">HBB", 4, 1, 0))
+        return self.tc(8, 1, struct.pack(">HBB4f", 4, 17, 1, *q))
 
     def sensor(self, body: bytes) -> None:
         """Append a type-0x02 frame with an arbitrary body."""
