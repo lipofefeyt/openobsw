@@ -133,10 +133,27 @@ static int fn_request_standby(const uint8_t *args, uint8_t args_len, void *ctx)
     return 0;
 }
 
+#ifdef OBSW_TASK_HANG_TEST
+/* Test only (#174): args = task ID (1 TMTC, 2 PUS, 3 AOCS, 4 MODE). That
+ * task blocks forever at its next heartbeat; the task watchdog resets. */
+#define S8_FN_TEST_HANG_TASK 0x7F01U
+static int fn_test_hang_task(const uint8_t *args, uint8_t args_len, void *ctx)
+{
+    (void)ctx;
+    if (args_len != 1U || args[0] < OBSW_FDIR_TASK_TMTC || args[0] > OBSW_FDIR_TASK_MODE)
+        return -1;
+    obsw_fdir_test_hang((obsw_fdir_task_t)args[0]);
+    return 0;
+}
+#endif
+
 static obsw_s8_entry_t s8_table[] = {
     {.function_id = OBSW_S8_FN_RECOVER_NOMINAL, .fn = fn_recover_nominal, .ctx = NULL},
     {.function_id = OBSW_S8_FN_REQUEST_SAFE,    .fn = fn_request_safe,    .ctx = NULL},
     {.function_id = OBSW_S8_FN_REQUEST_STANDBY, .fn = fn_request_standby, .ctx = NULL},
+#ifdef OBSW_TASK_HANG_TEST
+    {.function_id = S8_FN_TEST_HANG_TASK,       .fn = fn_test_hang_task,  .ctx = NULL},
+#endif
 };
 
 /* TM time. Every service context stamps its packets with its own timestamp
@@ -288,6 +305,7 @@ static void pus_task(void *param)
         /* Wake at least every PUS_POLL_MS so due S11 and S19 TCs run even
          * without uplink traffic. */
         bool have_tc = xQueueReceive(s_tc_queue, &item, pdMS_TO_TICKS(PUS_POLL_MS)) == pdTRUE;
+        obsw_fdir_heartbeat(OBSW_FDIR_TASK_PUS);
         stamp_tm_time();
         if (have_tc) {
             int rc = obsw_tc_dispatcher_feed(&s_dispatcher, item.data, item.len);

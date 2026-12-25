@@ -65,6 +65,14 @@ target has run on flight hardware.
   with it, but the board has not run it yet, so the extra interrupt latency
   (one copy of up to {{ OBSW_TM_MAX_PACKET_LEN }} B per enqueue or dequeue) is not measured
   ([#150](https://github.com/lipofefeyt/openobsw/issues/150)).
+- **The task watchdog has run under Renode only.** With
+  `OBSW_TASK_HANG_TEST=ON`, `renode/test_task_watchdog_stm32h7.py` hangs
+  each task and checks the reset and the culprit record (local, not in
+  CI). Not covered: the `watchdog_reset` event at boot, because the Renode
+  build does not read the reset cause, and the board itself. Not yet
+  confirmed on the STM32H750: that the `.noinit` record survives an IWDG
+  reset, and that reading it after power-on does not trip a RAM ECC error
+  ([#174](https://github.com/lipofefeyt/openobsw/issues/174)).
 - **The S12-to-SAFE locking (#128) is argued, not tested.** The races it closes
   have not been provoked by a test, and it has run in Renode only, not on a
   board.

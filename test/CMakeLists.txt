@@ -96,6 +96,11 @@ target_link_libraries(test_watchdog PRIVATE obsw unity)
 target_compile_options(test_watchdog PRIVATE ${TEST_SUPPRESS})
 add_test(NAME watchdog COMMAND test_watchdog)
 
+add_executable(test_task_monitor unit/test_task_monitor.c)
+target_link_libraries(test_task_monitor PRIVATE obsw unity)
+target_compile_options(test_task_monitor PRIVATE ${TEST_SUPPRESS})
+add_test(NAME task_monitor COMMAND test_task_monitor)
+
 add_executable(test_standby_timer unit/test_standby_timer.c)
 target_link_libraries(test_standby_timer PRIVATE obsw unity)
 target_compile_options(test_standby_timer PRIVATE ${TEST_SUPPRESS})

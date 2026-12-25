@@ -4,12 +4,24 @@
 #         -DOBSW_ROOT=$(pwd) -DOBSW_RENODE=ON
 #   cmake --build build_stm32h7 -j$(nproc)
 
+#
+# Another image: renode -e '$elf=@path/to.elf; include @renode/stm32h750_obsw.resc'
+
 using sysbus
+
+$elf?=@build_stm32h7_renode/obsw_stm32h7.elf
 
 mach create "stm32h750"
 machine LoadPlatformDescription @renode/stm32h750.repl
 
-sysbus LoadELF @build_stm32h7_renode/obsw_stm32h7.elf
+# Run on every reset, including an IWDG reset (#174): reload the image and
+# boot from it. Only the loadable segments are written, so .noinit RAM
+# keeps its contents across the reset, as on the board.
+macro reset
+"""
+    sysbus LoadELF $elf
+"""
+runMacro $reset
 
 emulation CreateServerSocketTerminal 3456 "term" false
 connector Connect usart3 term

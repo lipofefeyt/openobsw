@@ -6,6 +6,17 @@
 #include "obsw/ui/dashboard.h"
 
 /*
+ * Tasks FDIR watches before each IWDG kick (#174). The value is the culprit
+ * reported in the watchdog_reset event (SRDB 0x0011) after the reset.
+ */
+typedef enum {
+    OBSW_FDIR_TASK_TMTC = 1,
+    OBSW_FDIR_TASK_PUS  = 2,
+    OBSW_FDIR_TASK_AOCS = 3,
+    OBSW_FDIR_TASK_MODE = 4,
+} obsw_fdir_task_t;
+
+/*
  * Initialise the FDIR task.
  *
  * FDIR owns the S3 housekeeping context and ticks it every second.
@@ -13,7 +24,10 @@
  * which must be called after obsw_fdir_task_init().
  *
  * FDIR is a fault-only responder. It:
- *   - Initialises and periodically kicks the STM32H7 IWDG (4s timeout, 1s kick)
+ *   - Initialises the STM32H7 IWDG (4 s timeout) and kicks it every 200 ms,
+ *     but only while TMTC, PUS, AOCS and MODE each call obsw_fdir_heartbeat()
+ *     within their deadline; a late task is recorded and reported at the
+ *     next boot as TM(5,3) watchdog_reset
  *   - Emits TM(5,1) BOOT_COMPLETE on its first tick
  *   - Reports POWER and TEMPERATURE faults via S5; S5 HIGH events with
  *     matching trigger IDs call obsw_fsm_to_safe() on the Mode Manager's FSM
@@ -26,7 +40,16 @@
 void          obsw_fdir_task_init(obsw_tm_store_t *tm_store);
 obsw_s3_ctx_t *obsw_fdir_get_s3_ctx(void);
 
-/* Record the cause of the last reset for the LCD dashboard (from main()). */
+/* Record the cause of the last reset for the LCD dashboard and the
+ * watchdog_reset event (from main(), before the scheduler starts). */
 void          obsw_fdir_set_reset_cause(obsw_dash_reset_t cause);
+
+/* Called by each watched task once per loop iteration. */
+void          obsw_fdir_heartbeat(obsw_fdir_task_t task);
+
+#ifdef OBSW_TASK_HANG_TEST
+/* Test only: the task's next obsw_fdir_heartbeat() blocks forever. */
+void          obsw_fdir_test_hang(obsw_fdir_task_t task);
+#endif
 
 #endif /* OBSW_TASK_FDIR_H */
