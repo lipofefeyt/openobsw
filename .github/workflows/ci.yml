@@ -284,12 +284,13 @@ jobs:
           path: ${{ env.MSP_DIR }}
           key: msp430-gcc-9.3.1.11-support-1.212
 
-      # TI toolchain and device support files, pinned by SHA-256
+      # TI toolchain and device support files, pinned by SHA-256. wget, not
+      # curl: software-dl.ti.com answers 403 to curl's user agent (Dec 2026).
       - name: Install TI msp430-elf-gcc
         if: steps.msp-cache.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL -o /tmp/msp430-gcc.tar.bz2 "$MSP_URL/msp430-gcc-9.3.1.11_linux64.tar.bz2"
-          curl -fsSL -o /tmp/msp430-support.zip "$MSP_URL/msp430-gcc-support-files-1.212.zip"
+          wget -q --tries=5 --waitretry=10 -O /tmp/msp430-gcc.tar.bz2 "$MSP_URL/msp430-gcc-9.3.1.11_linux64.tar.bz2"
+          wget -q --tries=5 --waitretry=10 -O /tmp/msp430-support.zip "$MSP_URL/msp430-gcc-support-files-1.212.zip"
           echo "$MSP_GCC_SHA256  /tmp/msp430-gcc.tar.bz2" | sha256sum -c -
           echo "$MSP_SUPPORT_SHA256  /tmp/msp430-support.zip" | sha256sum -c -
           sudo tar -xjf /tmp/msp430-gcc.tar.bz2 -C /opt
