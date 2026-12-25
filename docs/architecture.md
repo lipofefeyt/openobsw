@@ -327,6 +327,32 @@ quaternion and the attitude error from it.
 The STM32H7 FreeRTOS image has no star tracker, so it never runs PD control
 and does not register function 4.
 
+### Thruster burns: `aocs/thruster.h`
+
+The host sim can fire a thruster from the ground (#180). TC(8,1) function 5
+(`OBSW_S8_FN_START_BURN`) takes 16 bytes of big-endian float32 arguments:
+the duration [s], then the force on body x, y and z [N]. Function 6
+(`OBSW_S8_FN_STOP_BURN`) takes none.
+
+Each control step, `obsw_thruster_step()` gives the force for that step, and
+the sim sends it in the actuator frame's `thrust_x/y/z` (wire protocol v5).
+The force is held for the duration and then drops to zero. The last, partial
+step is scaled, so the impulse is force × duration. A new burn replaces one
+in progress, and function 6 makes the force zero from the next step.
+
+Start is refused before acceptance:
+
+| Reason | TM(1,2) code |
+|---|---|
+| A value is NaN or infinite, the duration is not positive, or a force component exceeds ± `thruster_max_force` (S20 `0x3021`, default 1 N) | `0x0005` |
+| Not in NOMINAL | `0x0007` |
+
+Stop is accepted in every mode. Leaving NOMINAL ends a burn, so a SAFE entry
+always zeroes the thrust. S11 can schedule a burn like any other TC.
+
+The ZynqMP image sends the v5 frame with zero thrust and has no thruster
+functions.
+
 ### S20-tunable gains
 
 | SRDB parameter | ID | Default | Unit | Controller |

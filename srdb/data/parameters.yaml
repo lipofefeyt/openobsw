@@ -293,6 +293,15 @@ parameters:
     subsystem: AOCS/Actuators
     unit: 'Am2'
 
+  - id: 0x3021
+    name: thruster_max_force
+    description: "Thruster force limit per body axis; TC(8,1) function 5 refuses a burn above it (#180)"
+    type: float32
+    ptc: 5
+    pfc: 1
+    subsystem: AOCS/Actuators
+    unit: N
+
   - id: 0x3030
     name: sc_omega_x0
     description: "Initial spacecraft angular velocity x (body frame)"

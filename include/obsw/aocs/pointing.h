@@ -70,8 +70,8 @@ void obsw_pointing_target(const obsw_pointing_ctx_t *p, float t_s, float alt_km,
                           obsw_quat_t *q_out);
 
 /* S8 glue: obsw_s8_check_fn_t and obsw_s8_fn_t for OBSW_S8_FN_SET_POINTING,
- * with an obsw_pointing_ctx_t as ctx. */
-bool obsw_pointing_s8_check(const uint8_t *args, uint8_t args_len, void *ctx);
+ * with an obsw_pointing_ctx_t as ctx. The check returns 0 or 0x0005. */
+uint16_t obsw_pointing_s8_check(const uint8_t *args, uint8_t args_len, void *ctx);
 int obsw_pointing_s8_set(const uint8_t *args, uint8_t args_len, void *ctx);
 
 #ifdef __cplusplus

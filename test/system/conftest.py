@@ -1,5 +1,5 @@
 """
-System tests: drive the real obsw_sim binary over wire protocol v4.
+System tests: drive the real obsw_sim binary over wire protocol v5.
 
 The binary is taken from $OBSW_SIM, else build/sim/obsw_sim. Each test
 builds one input stream (TC and sensor frames), runs the sim to EOF and

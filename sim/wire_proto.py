@@ -1,5 +1,5 @@
 """
-sim/wire_proto.py — Wire protocol v4 helpers shared by openobsw harnesses.
+sim/wire_proto.py — Wire protocol v5 helpers shared by openobsw harnesses.
 
 Frame format (framed pipe over stdin/stdout):
   → OBSW  0x01 [uint16 BE len] [TC space packet bytes]   TC uplink
@@ -36,9 +36,9 @@ SYNC_EOT     = 0xFF
 APID_DEFAULT = 0x010  # TC destination APID (telecommands.yaml); TM comes from 0x103
 
 SENSOR_LEN = 50
-ACTUAT_LEN = 29
+ACTUAT_LEN = 41
 SENSOR_FMT = '<fffBffffBfffBfhB'  # 50 bytes (v4: + obc_temperature_raw, thermal_valid)
-ACTUAT_FMT = '<ffffffBf'         # 29 bytes
+ACTUAT_FMT = '<ffffffBffff'      # 41 bytes (v5: + thrust_x/y/z)
 
 # ── SRDB parameter IDs (mirrors srdb/data/parameters.yaml) ───────────────
 SRDB_BDOT_GAIN             = 0x20A0
@@ -94,7 +94,7 @@ def build_tc(apid, svc, subsvc, data=b''):
 
 
 def send_tc(proc, tc_bytes):
-    """Send a TC wrapped in wire protocol v4 type-0x01 frame."""
+    """Send a TC wrapped in wire protocol v5 type-0x01 frame."""
     proc.stdin.write(bytes([FRAME_TC]) + struct.pack('>H', len(tc_bytes)) + tc_bytes)
     proc.stdin.flush()
 
@@ -142,13 +142,14 @@ def send_sensor(proc, B_body, q, omega, t, *,
 
 class ActuatorFrame:
     """Parsed obsw_actuator_frame_t."""
-    __slots__ = ['mtq', 'rw_torque', 'controller', 'sim_time']
+    __slots__ = ['mtq', 'rw_torque', 'controller', 'sim_time', 'thrust']
 
     def __init__(self):
         self.mtq        = np.zeros(3)   # [Am²]
         self.rw_torque  = np.zeros(3)   # [N·m]
         self.controller = 0             # 0=bdot, 1=PD ADCS
         self.sim_time   = 0.0           # [s]
+        self.thrust     = np.zeros(3)   # thruster force [N] (v5)
 
 
 def recv_tick(proc):
@@ -170,6 +171,7 @@ def recv_tick(proc):
             act.rw_torque  = np.array([v[3], v[4], v[5]])
             act.controller = v[6]
             act.sim_time   = v[7]
+            act.thrust     = np.array([v[8], v[9], v[10]])
 
 
 # =========================================================================
