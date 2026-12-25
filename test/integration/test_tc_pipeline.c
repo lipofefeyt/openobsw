@@ -32,6 +32,14 @@ static int handler_called;
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
+/* (Re)compute the frame error control field of a TC frame of total bytes */
+static void reseal_tc_frame(uint8_t *buf, size_t total)
+{
+    uint16_t crc = obsw_crc16_ccitt(buf, total - 2U);
+    buf[total - 2U] = (uint8_t)(crc >> 8);
+    buf[total - 1U] = (uint8_t)(crc & 0xFFU);
+}
+
 static size_t make_tc_frame_with_pus(uint8_t *buf, size_t buf_len,
                                      uint16_t scid, uint16_t apid,
                                      uint8_t svc, uint8_t subsvc,
@@ -39,15 +47,15 @@ static size_t make_tc_frame_with_pus(uint8_t *buf, size_t buf_len,
 {
     (void)buf_len;
 
-    /* Build PUS-C TC space packet: 6 primary hdr + 4 secondary hdr */
-    uint8_t sp[11]; /* 6 primary + 5 PUS-C secondary */
+    /* Build PUS-C TC space packet: 6 primary hdr + 5 secondary hdr + 2 CRC */
+    uint8_t sp[13];
     obsw_sp_primary_hdr_t hdr = {
         .type = OBSW_SP_TYPE_TC,
         .sec_hdr_flag = 1,
         .apid = apid,
         .seq_flags = OBSW_SP_SEQ_UNSEGMENTED,
         .seq_count = 1,
-        .data_len = 4, /* 5 bytes PUS-C secondary header - 1 */
+        .data_len = 6, /* 5 bytes PUS-C secondary header + 2 CRC - 1 */
     };
     obsw_sp_encode_primary(&hdr, sp);
     sp[6] = 0x11; /* PUS-C ver + ack flags */
@@ -55,9 +63,12 @@ static size_t make_tc_frame_with_pus(uint8_t *buf, size_t buf_len,
     sp[8] = subsvc;
     sp[9] = 0x00;
     sp[10] = 0x00; /* src_id LSB */
+    uint16_t pec = obsw_crc16_ccitt(sp, 11U);
+    sp[11] = (uint8_t)(pec >> 8);
+    sp[12] = (uint8_t)(pec & 0xFFU);
 
     /* Wrap in TC Transfer Frame */
-    size_t sp_len = 11;
+    size_t sp_len = sizeof(sp);
     size_t total = OBSW_TC_FRAME_PRIMARY_HDR_LEN + sp_len + OBSW_TC_FRAME_CRC_LEN;
     uint16_t flen = (uint16_t)(total - 1U);
 
@@ -68,10 +79,7 @@ static size_t make_tc_frame_with_pus(uint8_t *buf, size_t buf_len,
     buf[4] = seq_num;
     memcpy(buf + OBSW_TC_FRAME_PRIMARY_HDR_LEN, sp, sp_len);
 
-    uint16_t crc = obsw_crc16_ccitt(buf, total - 2U);
-    buf[total - 2U] = (uint8_t)(crc >> 8);
-    buf[total - 1U] = (uint8_t)(crc & 0xFFU);
-
+    reseal_tc_frame(buf, total);
     return total;
 }
 
@@ -257,6 +265,37 @@ void test_pipeline_rejections_reach_tm12(void)
     TEST_ASSERT_TRUE(obsw_tm_store_empty(&tm_store));
 }
 
+/* A TC corrupted inside a frame with a good FECF (e.g. on board, or by a
+ * ground tool that recomputes the frame CRC) is caught by the packet CRC. */
+/* @verifies OBSW-SRS-066, OBSW-SRS-081 */
+void test_pipeline_bad_packet_crc_reaches_tm12(void)
+{
+    obsw_tm_store_init(&tm_store);
+    handler_called = 0;
+
+    obsw_s1_ctx_t s1 = {.tm_store = &tm_store, .apid = 0x010};
+    obsw_tc_route_t routes[] = {
+        {.apid = 0xFFFF, .service = 17, .subservice = 1, .handler = s17_handler, .ctx = NULL},
+    };
+    obsw_tc_dispatcher_t dispatcher;
+    obsw_tc_dispatcher_init(&dispatcher, routes, 1, obsw_s1_dispatch_responder, &s1);
+
+    uint8_t tc_raw[32];
+    size_t n = make_tc_frame_with_pus(tc_raw, sizeof(tc_raw), 0x001, 0x010, 17, 1, 3);
+    tc_raw[OBSW_TC_FRAME_PRIMARY_HDR_LEN + 10U] ^= 0x01U; /* source ID bit */
+    reseal_tc_frame(tc_raw, n);
+
+    obsw_tc_frame_t frm;
+    TEST_ASSERT_EQUAL_INT(OBSW_TC_FRAME_OK, obsw_tc_frame_decode(tc_raw, n, &frm));
+    TEST_ASSERT_EQUAL_INT(OBSW_TC_ERR_CRC,
+                          obsw_tc_dispatcher_feed(&dispatcher, frm.data, frm.data_len));
+    TEST_ASSERT_EQUAL_INT(0, handler_called);
+    uint16_t seq = 0;
+    TEST_ASSERT_EQUAL_HEX16(OBSW_S1_FAIL_CHECKSUM, expect_tm12(&seq));
+    TEST_ASSERT_EQUAL_UINT16(1, seq);
+    TEST_ASSERT_TRUE(obsw_tm_store_empty(&tm_store));
+}
+
 /* ------------------------------------------------------------------ */
 /* Runner                                                              */
 /* ------------------------------------------------------------------ */
@@ -267,5 +306,6 @@ int main(void)
     RUN_TEST(test_full_uplink_downlink_pipeline);
     RUN_TEST(test_pipeline_bad_crc_rejected);
     RUN_TEST(test_pipeline_rejections_reach_tm12);
+    RUN_TEST(test_pipeline_bad_packet_crc_reaches_tm12);
     return UNITY_END();
 }

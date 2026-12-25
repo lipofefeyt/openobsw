@@ -30,6 +30,12 @@ The body is one CCSDS space packet (CCSDS 133.0-B) with a PUS-C TC secondary
 header, starting at the primary header. It is not a TC transfer frame: no
 target uses the transfer frame layer in `ccsds/tc_frame`.
 
+- The packet ends with a 2-byte packet error control field: CRC-16/CCITT
+  (polynomial `0x1021`, initial value `0xFFFF`, big-endian) over every byte
+  before it, primary header included. Python's `binascii.crc_hqx(pkt, 0xFFFF)`
+  computes it. A TC with a wrong CRC is rejected with TM(1,2) code `0x0009`
+  and never executed (#173). The data length field counts the two CRC bytes.
+
 - Every telecommand in the [SRDB](srdb/telecommands.md) is addressed to APID
   `0x010`, and the ground tools send `0x010`.
 - The route tables use the wildcard APID `0xFFFF`, so a target accepts a

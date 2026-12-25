@@ -14,32 +14,35 @@ Wire protocol v4 (uplink / downlink):
 """
 
 import argparse
+import binascii
 import struct
 import sys
 import time
 
 # ---------------------------------------------------------------------------
-# TC(17,1) space packet (11 bytes)
+# TC(17,1) space packet (13 bytes)
 #
 # Primary header (6 bytes):
 #   1801  — packet version=0, type=TC(1), sec_hdr=1, APID=0x001
 #   C000  — seq flags=standalone(11), seq count=0
-#   0004  — data_len=4  →  payload_len = data_len+1 = 5 bytes
+#   0006  — data_len=6  →  payload_len = data_len+1 = 7 bytes
 # PUS-C secondary header (5 bytes):
 #   11    — PUS ver + ack flags
 #   11    — service = 17
 #   01    — subservice = 1
 #   0000  — source ID
+# Packet error control (2 bytes): CRC-16/CCITT over the 11 bytes before it (#173)
 # ---------------------------------------------------------------------------
 TC_PING = bytes([
     0x18, 0x01,        # packet ID
     0xC0, 0x00,        # sequence control
-    0x00, 0x04,        # data length = 4
+    0x00, 0x06,        # data length = 6
     0x11,              # PUS-C secondary hdr: ver + ack
     0x11,              # service = 17
     0x01,              # subservice = 1
     0x00, 0x00,        # source ID
 ])
+TC_PING += struct.pack('>H', binascii.crc_hqx(TC_PING, 0xFFFF))
 
 
 def frame_tc(packet: bytes) -> bytes:

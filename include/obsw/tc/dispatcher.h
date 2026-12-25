@@ -29,6 +29,7 @@ extern "C" {
 #define OBSW_TC_ERR_HANDLER     -3   /**< Handler returned an error   */
 #define OBSW_TC_ERR_PARSE       -4   /**< Packet could not be parsed  */
 #define OBSW_TC_ERR_GATED       -5   /**< Refused by the dispatcher gate */
+#define OBSW_TC_ERR_CRC         -6   /**< Packet error control mismatch */
 
 /* ------------------------------------------------------------------ */
 /* TC packet descriptor                                               */
@@ -44,7 +45,7 @@ typedef struct {
     uint8_t         subservice;
     uint16_t        seq_count;
     const uint8_t  *user_data;     /**< PUS user data field (may be NULL) */
-    uint16_t        user_data_len;
+    uint16_t        user_data_len; /**< Excludes the packet error control */
 } obsw_tc_t;
 
 /* ------------------------------------------------------------------ */
@@ -58,9 +59,12 @@ typedef struct {
 #define OBSW_TC_ACK_COMPLETE 0x08U
 #define OBSW_TC_ACK_REJECT   0x80U   /**< Negative ack */
 
-/** Rejection reasons, set together with OBSW_TC_ACK_REJECT by the dispatcher */
+/** Rejection reasons, set together with OBSW_TC_ACK_REJECT by the dispatcher.
+ *  A value of the OBSW_TC_REJECT_MASK field, not independent bits. */
+#define OBSW_TC_REJECT_MASK   0x70U
 #define OBSW_TC_REJECT_SVC    0x10U   /**< No route for this service      */
 #define OBSW_TC_REJECT_SUBSVC 0x20U   /**< Service routed, subservice not */
+#define OBSW_TC_REJECT_CRC    0x30U   /**< Packet error control mismatch  */
 #define OBSW_TC_REJECT_GATED  0x40U   /**< Refused by the gate (e.g. mode) */
 
 /**
@@ -140,11 +144,12 @@ int obsw_tc_dispatcher_init(obsw_tc_dispatcher_t *d,
 
 /**
  * Check that @p pkt is a complete PUS TC space packet (TC type, secondary
- * header present, length consistent) without dispatching it. Used by
- * services that store TCs for later dispatch (S11, S19).
+ * header present, length consistent, packet error control correct) without
+ * dispatching it. Used by services that store TCs for later dispatch (S11,
+ * S19).
  *
  * @param service  If non-NULL, receives the packet's service type.
- * @return OBSW_TC_OK, OBSW_TC_ERR_NULL or OBSW_TC_ERR_PARSE.
+ * @return OBSW_TC_OK, OBSW_TC_ERR_NULL, OBSW_TC_ERR_PARSE or OBSW_TC_ERR_CRC.
  */
 int obsw_tc_packet_check(const uint8_t *pkt, size_t len, uint8_t *service);
 
@@ -163,18 +168,20 @@ int obsw_tc_dispatcher_set_gate(obsw_tc_dispatcher_t *d,
 /**
  * Feed one TC space packet (CCSDS 133.0-B, PUS-C secondary header) into
  * the dispatcher, not a TC transfer frame (see ccsds/tc_frame.h for those).
+ * The packet must end with a 2-byte packet error control field: CRC-16/CCITT
+ * (init 0xFFFF, big-endian, obsw_crc16_ccitt()) over every preceding byte.
  *
- * The dispatcher parses the space packet, asks the gate (if any), looks
- * up the route, and calls the matching handler. A TC refused by the gate
- * or matching no route is passed to the responder with
- * OBSW_TC_ACK_REJECT and one OBSW_TC_REJECT_* reason; the handler is not
- * called. Packets that fail to parse are dropped without a response.
+ * The dispatcher parses the space packet, checks the CRC, asks the gate (if
+ * any), looks up the route, and calls the matching handler. A TC with a bad
+ * CRC, refused by the gate or matching no route is passed to the responder
+ * with OBSW_TC_ACK_REJECT and one OBSW_TC_REJECT_* reason; the handler is
+ * not called. Packets that fail to parse are dropped without a response.
  *
  * @param d          Initialised dispatcher.
  * @param frame      TC space packet bytes, starting at the primary header.
  * @param frame_len  Length of the packet in bytes.
- * @return OBSW_TC_OK, OBSW_TC_ERR_GATED, OBSW_TC_ERR_NO_ROUTE,
- *         OBSW_TC_ERR_PARSE, or OBSW_TC_ERR_HANDLER.
+ * @return OBSW_TC_OK, OBSW_TC_ERR_CRC, OBSW_TC_ERR_GATED,
+ *         OBSW_TC_ERR_NO_ROUTE, OBSW_TC_ERR_PARSE, or OBSW_TC_ERR_HANDLER.
  */
 int obsw_tc_dispatcher_feed(obsw_tc_dispatcher_t *d,
                              const uint8_t *frame,

@@ -75,8 +75,8 @@ void obsw_s19_init(obsw_s19_ctx_t *ctx, obsw_s1_ctx_t *s1, obsw_s19_def_t *defs,
 /**
  * TC(19,1) — add a definition, or replace the one for the same event.
  * Rejected with TM(1,2) 0x0005 if the action is not a TC space packet with
- * a PUS secondary header of 11..OBSW_S19_ACTION_MAX_LEN bytes, or is itself
- * an S19 TC; 0x0004 when the table is full.
+ * a PUS secondary header and a correct CRC, of 13..OBSW_S19_ACTION_MAX_LEN
+ * bytes, or is itself an S19 TC; 0x0004 when the table is full.
  */
 int obsw_s19_add(const obsw_tc_t *tc, obsw_tc_responder_t respond, void *ctx);
 

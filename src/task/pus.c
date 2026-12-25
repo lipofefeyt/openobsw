@@ -292,8 +292,8 @@ static void pus_task(void *param)
         if (have_tc) {
             int rc = obsw_tc_dispatcher_feed(&s_dispatcher, item.data, item.len);
             /* Ground contact = any well-formed TC, accepted or rejected
-             * (OBSW-SRS-188); unparseable frames do not count. */
-            if (rc != OBSW_TC_ERR_PARSE && rc != OBSW_TC_ERR_NULL)
+             * (OBSW-SRS-188); unparseable or corrupted packets do not count. */
+            if (rc != OBSW_TC_ERR_PARSE && rc != OBSW_TC_ERR_NULL && rc != OBSW_TC_ERR_CRC)
                 obsw_mode_note_ground_contact();
         }
 

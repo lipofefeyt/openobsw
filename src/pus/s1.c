@@ -99,12 +99,19 @@ void obsw_s1_dispatch_responder(uint8_t flags, const obsw_tc_t *tc, void *ctx)
     }
 
     uint16_t code;
-    if ((flags & OBSW_TC_REJECT_GATED) != 0U) {
+    switch (flags & OBSW_TC_REJECT_MASK) {
+    case OBSW_TC_REJECT_GATED:
         code = OBSW_S1_FAIL_MODE_GATED;
-    } else if ((flags & OBSW_TC_REJECT_SUBSVC) != 0U) {
+        break;
+    case OBSW_TC_REJECT_SUBSVC:
         code = OBSW_S1_FAIL_ILLEGAL_SUBSVC;
-    } else {
+        break;
+    case OBSW_TC_REJECT_CRC:
+        code = OBSW_S1_FAIL_CHECKSUM;
+        break;
+    default:
         code = OBSW_S1_FAIL_ILLEGAL_SVC; /* OBSW_TC_REJECT_SVC */
+        break;
     }
 
     (void)obsw_s1_accept_failure((obsw_s1_ctx_t *)ctx, tc, code);

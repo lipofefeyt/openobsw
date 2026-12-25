@@ -1,4 +1,5 @@
 #include "obsw/ccsds/space_packet.h"
+#include "obsw/ccsds/tc_frame.h"
 #include "obsw/pus/s19.h"
 #include "obsw/pus/s5.h"
 #include "obsw/tm/store.h"
@@ -56,7 +57,7 @@ static void setup_ctx(void)
     action_sub   = 0;
 }
 
-/* Build a PUS-C TC space packet svc/sub with n bytes of app data */
+/* Build a PUS-C TC space packet svc/sub with n bytes of app data and CRC */
 static uint16_t make_pkt(uint8_t *buf, uint8_t svc, uint8_t sub, uint8_t n)
 {
     obsw_sp_primary_hdr_t h = {.type         = OBSW_SP_TYPE_TC,
@@ -64,7 +65,7 @@ static uint16_t make_pkt(uint8_t *buf, uint8_t svc, uint8_t sub, uint8_t n)
                                .apid         = 0x010,
                                .seq_flags    = OBSW_SP_SEQ_UNSEGMENTED,
                                .seq_count    = 7,
-                               .data_len     = (uint16_t)(4U + n)};
+                               .data_len     = (uint16_t)(6U + n)};
     obsw_sp_encode_primary(&h, buf);
     buf[6]  = 0x11;
     buf[7]  = svc;
@@ -72,7 +73,10 @@ static uint16_t make_pkt(uint8_t *buf, uint8_t svc, uint8_t sub, uint8_t n)
     buf[9]  = 0;
     buf[10] = 0;
     memset(buf + 11, 0xA5, n);
-    return (uint16_t)(11U + n);
+    uint16_t crc     = obsw_crc16_ccitt(buf, 11U + n);
+    buf[11U + n]     = (uint8_t)(crc >> 8);
+    buf[11U + n + 1] = (uint8_t)crc;
+    return (uint16_t)(13U + n);
 }
 
 static uint8_t ud[96];
@@ -134,7 +138,7 @@ void test_add_stores_action(void)
     TEST_ASSERT_EQUAL_INT(0, obsw_s19_add(&tc, NULL, &s19));
     TEST_ASSERT_EQUAL_UINT8(1, s19.count);
     TEST_ASSERT_EQUAL_HEX16(EV_A, defs[0].event_id);
-    TEST_ASSERT_EQUAL_UINT16(14, defs[0].action_len);
+    TEST_ASSERT_EQUAL_UINT16(16, defs[0].action_len);
     TEST_ASSERT_EQUAL_size_t(2, obsw_tm_store_count(&store)); /* TM(1,1), TM(1,7) */
 }
 
@@ -165,11 +169,22 @@ void test_add_rejects_malformed_action(void)
     TEST_ASSERT_EQUAL_UINT8(0, s19.count);
 }
 
+/* @verifies OBSW-SRS-301, OBSW-SRS-066 */
+void test_add_rejects_action_with_bad_crc(void)
+{
+    setup_ctx();
+    obsw_tc_t tc = make_add(EV_A, 17, 1, 2);
+    ud[2 + 11] ^= 0x01U; /* one flipped bit in the action's app data */
+    TEST_ASSERT_NOT_EQUAL(0, obsw_s19_add(&tc, NULL, &s19));
+    expect_rejected(OBSW_S1_FAIL_ILLEGAL_APP_DATA);
+    TEST_ASSERT_EQUAL_UINT8(0, s19.count);
+}
+
 /* @verifies OBSW-SRS-301 */
 void test_add_rejects_oversized_action(void)
 {
     setup_ctx();
-    obsw_tc_t tc = make_add(EV_A, 17, 1, (uint8_t)(OBSW_S19_ACTION_MAX_LEN - 10U));
+    obsw_tc_t tc = make_add(EV_A, 17, 1, (uint8_t)(OBSW_S19_ACTION_MAX_LEN - 12U));
     TEST_ASSERT_NOT_EQUAL(0, obsw_s19_add(&tc, NULL, &s19));
     expect_rejected(OBSW_S1_FAIL_ILLEGAL_APP_DATA);
 }
@@ -311,6 +326,7 @@ int main(void)
     RUN_TEST(test_add_stores_action);
     RUN_TEST(test_add_same_event_replaces);
     RUN_TEST(test_add_rejects_malformed_action);
+    RUN_TEST(test_add_rejects_action_with_bad_crc);
     RUN_TEST(test_add_rejects_oversized_action);
     RUN_TEST(test_add_rejects_s19_action);
     RUN_TEST(test_add_when_full_rejected);
