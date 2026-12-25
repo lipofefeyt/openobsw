@@ -111,6 +111,7 @@ add_library(obsw_stm32h7 STATIC
     ${OBSW_ROOT}/src/time/obt.c
     ${OBSW_ROOT}/src/fdir/fsm.c
     ${OBSW_ROOT}/src/fdir/standby_timer.c
+    ${OBSW_ROOT}/src/fdir/task_monitor.c
     ${OBSW_ROOT}/src/ui/dashboard.c
     ${OBSW_ROOT}/src/hal/stm32h7/uart.c
     ${OBSW_ROOT}/src/hal/stm32h7/spi.c

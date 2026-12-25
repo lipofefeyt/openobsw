@@ -179,8 +179,9 @@ written.
 Owns the hardware IWDG and the S3 housekeeping context. It initialises
 before PUS, which gets the S3 context through `obsw_fdir_get_s3_ctx()`.
 
-Every 200 ms sub-tick: **kick the IWDG** (`IWDG_KR = 0xAAAA`; 4 s timeout,
-prescaler /128 from LSI ≈ 32 kHz, reload 1000).
+Every 200 ms sub-tick: **check the other tasks, then kick the IWDG**
+(`IWDG_KR = 0xAAAA`; 4 s timeout, prescaler /128 from LSI ≈ 32 kHz, reload
+1000). See [Task watchdog](#task-watchdog).
 
 Every 1 s full tick:
 
@@ -198,6 +199,35 @@ Every 1 s full tick:
 
 A stuck FDIR task stops the IWDG kick and resets the board within 4 s.
 
+#### Task watchdog
+
+TMTC, PUS, AOCS and the Mode Manager each call `obsw_fdir_heartbeat()` once
+per loop, which increments that task's own counter. Before each kick, FDIR
+passes the counters to the task monitor (`fdir/task_monitor`, OBSW-SRS-191).
+It kicks only while every counter has moved within its deadline (#174):
+
+| Task | Loop period | Deadline |
+|---|---|---|
+| TMTC | ≤ 1 ms idle | 1 s |
+| PUS | ≤ 100 ms (`PUS_POLL_MS`) | 1 s |
+| AOCS | 100 ms | 1 s |
+| Mode Manager | 1 s | 3 s |
+
+Once a task is late, FDIR stores it in a record in the `.noinit` section,
+which start-up neither copies nor zeroes, and never kicks again, so the
+board resets within the deadline plus 4 s. At the next boot, `main()` reads
+the reset source. `obsw_fdir_set_reset_cause()` takes the record and clears
+it. After an IWDG reset, FDIR reports `watchdog_reset` (SRDB `0x0011`,
+TM(5,3)) right after `boot_complete`, with the task as one byte: 1 TMTC,
+2 PUS, 3 AOCS, 4 MODE.
+
+The value is 0 when no task was recorded, which covers two cases. FDIR
+itself stopped, or a task above FDIR's priority hogged the CPU: TMTC at
+priority 4 busy-waits in `uart_read()` while a frame is incomplete, so a
+spinning TMTC starves FDIR before FDIR can see it. A spinning task also
+starves the tasks below it, which then miss their deadlines too. The
+reported task is the first one late, in the order TMTC, PUS, AOCS, MODE.
+
 The SAFE and STANDBY TC whitelist is generated from `safe_allowed: true` in
 `srdb/data/telecommands.yaml` as `SRDB_SAFE_TC_WHITELIST` and shared by
 every target; see [Telecommands](srdb/telecommands.md).
@@ -212,6 +242,7 @@ every target; see [Telecommands](srdb/telecommands.md).
 | TM store | `obsw_tm_store_t` ring, 32 slots | PUS (prio 3), FDIR (prio 3), Mode Manager (prio 2) | TMTC (prio 4) | Each enqueue and dequeue runs in `taskENTER_CRITICAL`/`taskEXIT_CRITICAL`, set in `src/platform/stm32h7/main.c` with `obsw_tm_store_set_lock` (#150). A critical section, not a mutex, because some producers enqueue while already holding one. Tested under Renode only; see [Known limits](known-limits.md#stm32h7-freertos) |
 | AOCS HK | `obsw_aocs_hk_t`, volatile struct | AOCS | FDIR (S3) | Each field is one 32-bit write, atomic on Cortex-M7; `mag_valid` is written last |
 | Task notify | `xTaskNotify` | PUS | TMTC | Immediate TM drain after a TC or an S11/S19 run |
+| Heartbeats | `volatile uint32_t` per task, in `fdir.c` | TMTC, PUS, AOCS, Mode Manager (each its own) | FDIR | One writer per counter; FDIR only reads (32-bit reads are atomic on Cortex-M7). See [Task watchdog](#task-watchdog) |
 | Mode FSM | `obsw_fsm_ctx_t` in `mode.c` | Mode Manager (requests, LEOP timer); FDIR through S12 (safe-trigger event to SAFE) | PUS (gate), AOCS, FDIR | Two writers. Every transition is made inside a critical section: the Mode Manager around its request and timer block, FDIR inside `obsw_pus_s12_check()`. Readers take single-word reads of `mode`. A SAFE entry made by S12 is also filed with `obsw_mode_request_safe()`, which discards a recover-to-NOMINAL request pending from before the fault |
 
 ---
@@ -221,7 +252,7 @@ every target; see [Telecommands](srdb/telecommands.md).
 | Task | Priority | Rationale |
 |---|---|---|
 | TMTC | 4, highest | Must not drop TC frames or stall TM |
-| FDIR | 3 | IWDG kick and fault response every cycle |
+| FDIR | 3 | Task watchdog, IWDG kick and fault response every cycle |
 | PUS | 3 | TC processing completes promptly |
 | Mode Manager | 2 | Mode transitions once per second |
 | AOCS | 2 | Fixed-rate control; can be preempted |

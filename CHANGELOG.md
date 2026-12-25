@@ -4,6 +4,26 @@ All notable changes to openobsw. Versions follow the release trains in the
 README roadmap. Releases before v0.16 are described on the
 [GitHub releases page](https://github.com/lipofefeyt/openobsw/releases).
 
+## [Unreleased]
+
+### Fixed
+
+- **Watchdog covers every task on STM32H7 FreeRTOS** (#174). FDIR used to
+  kick the IWDG every 200 ms without checking anything else, so a hung AOCS,
+  PUS, TMTC or Mode Manager task never reset the board. Now each of those
+  tasks increments its own heartbeat counter once per loop, and FDIR kicks
+  only while every counter has moved within its deadline: 1 s for TMTC, PUS
+  and AOCS, 3 s for the Mode Manager. A late task is stored in `.noinit`
+  RAM and the kick stops. After the reset, the new event
+  **`watchdog_reset` (`0x0011`, TM(5,3))** follows `boot_complete` and names
+  the task in one byte (1 TMTC, 2 PUS, 3 AOCS, 4 MODE, 0 none recorded).
+  The logic is a new core module, `fdir/task_monitor` (OBSW-SRS-191), with
+  unit tests; the target wiring is OBSW-SRS-192 and OBSW-SRS-193. Not yet
+  tested on the board.
+
+  SRDB: new event `0x0011`. API: `obsw_fdir_heartbeat()` and
+  `obsw_fdir_task_t` (`task/fdir.h`), `obsw_tmon_*` (`fdir/task_monitor.h`).
+
 ## [v0.21] - Robustness
 
 Fixes for the issues the documentation work found (#147 to #153), and for

@@ -17,6 +17,7 @@
  */
 
 #include "obsw/task/mode.h"
+#include "obsw/task/fdir.h"
 #include "obsw/fdir/standby_timer.h"
 #include "obsw/pus/s5.h"
 #include "obsw/task/pus.h"
@@ -69,6 +70,7 @@ static void mode_task(void *param)
 
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(1000));
+        obsw_fdir_heartbeat(OBSW_FDIR_TASK_MODE);
 
         /* The FSM has a second writer: an S5 context wired to it commands
          * SAFE from the FDIR task (S12 monitoring, obsw_pus_s12_check(), which

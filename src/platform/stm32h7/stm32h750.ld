@@ -64,6 +64,16 @@ SECTIONS
         _ebss = .;
     } > RAM
 
+    /* Not copied or zeroed at start-up, so it survives a watchdog reset:
+     * holds the task monitor's culprit record (#174) */
+    .noinit (NOLOAD) :
+    {
+        . = ALIGN(4);
+        *(.noinit)
+        *(.noinit*)
+        . = ALIGN(4);
+    } > RAM
+
     /* Stack at top of RAM */
     ._stack :
     {

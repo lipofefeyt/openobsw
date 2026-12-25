@@ -1,4 +1,5 @@
 #include "obsw/task/aocs.h"
+#include "obsw/task/fdir.h"
 #include "obsw/task/mode.h"
 #include "obsw/task/pus.h"
 #include "obsw/aocs/bdot.h"
@@ -35,6 +36,7 @@ static void aocs_task(void *param)
 
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(100));
+        obsw_fdir_heartbeat(OBSW_FDIR_TASK_AOCS);
 
         obsw_fsm_mode_t mode = obsw_fsm_mode(obsw_mode_get_fsm());
 

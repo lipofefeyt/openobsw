@@ -2,9 +2,12 @@
  * FDIR task — fault detection, isolation, and recovery.
  *
  * Responsibilities:
- *   1. IWDG kick — prevents reset as long as FDIR task is alive (hardware proof
- *      that the scheduler is running). A deadlock or hard fault stops the kick
- *      and the chip resets after the 4s timeout.
+ *   1. IWDG kick — prevents reset only while FDIR runs and every watched task
+ *      (TMTC, PUS, AOCS, MODE) has called obsw_fdir_heartbeat() within its
+ *      deadline (#174). A late task is stored in .noinit RAM and the kick
+ *      stops; the chip resets after the 4 s timeout and reports the task at
+ *      boot as TM(5,3) watchdog_reset. A deadlock, hard fault or a stuck
+ *      FDIR also stops the kick, with no task recorded.
  *
  *   2. Event telemetry — emits TM(5,1) BOOT_COMPLETE on first tick; monitors
  *      POWER and TEMPERATURE faults and emits TM(5,x) events. S5 HIGH events
@@ -29,7 +32,7 @@
  * IWDG configuration (STM32H750, LSI ≈ 32 kHz):
  *   Prescaler /128 → counter clock = 250 Hz
  *   Reload 1000    → timeout = 1000/250 = 4.0 s
- *   Kick every 1s  → 4× safety margin
+ *   Kick every 200 ms sub-tick while all watched tasks are alive
  */
 
 #include "obsw/task/fdir.h"
@@ -37,6 +40,7 @@
 #include "obsw/task/pus.h"
 #include "obsw/task/tmtc.h"
 #include "obsw/task/aocs.h"
+#include "obsw/fdir/task_monitor.h"
 #include "obsw/pus/s3.h"
 #include "obsw/pus/s5.h"
 #include "obsw/srdb_generated.h"
@@ -131,6 +135,27 @@ static StackType_t   s_stack[FDIR_STACK_DEPTH];
 
 static obsw_s5_ctx_t   s_s5;   /* FDIR-local S5 context for BOOT_COMPLETE */
 static obsw_dash_reset_t s_reset_cause = OBSW_DASH_RESET_UNKNOWN;
+
+/* ── Task monitor (#174) ──────────────────────────────────────────── */
+
+#define TMON_TASKS 4U   /* OBSW_FDIR_TASK_TMTC .. OBSW_FDIR_TASK_MODE */
+
+/* Deadlines in 200 ms sub-ticks, index = task - 1. TMTC wakes at least
+ * every 1 ms, PUS every PUS_POLL_MS (100 ms) and AOCS every 100 ms: 1 s.
+ * MODE runs at 1 Hz: 3 s. Worst case from a hang to the reset is the
+ * deadline plus the 4 s IWDG timeout. */
+static const uint32_t s_tmon_deadlines[TMON_TASKS] = {5U, 5U, 5U, 15U};
+
+/* One counter per task, written only by that task */
+static volatile uint32_t s_heartbeat[TMON_TASKS];
+static obsw_tmon_t       s_tmon;
+
+/* Culprit kept across the IWDG reset: .noinit is neither copied nor
+ * zeroed at start-up (stm32h750.ld). */
+static volatile obsw_tmon_record_t s_wdg_record __attribute__((section(".noinit")));
+static uint8_t s_reset_culprit = OBSW_TMON_NONE;
+
+_Static_assert(SRDB_EVENT_WATCHDOG_RESET_AUX_LEN == 1U, "watchdog_reset aux layout");
 
 /* ── S3 Housekeeping ──────────────────────────────────────────────── */
 
@@ -252,8 +277,14 @@ static void fdir_task(void *param)
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(200));
 
-        /* 1. Kick IWDG every 200 ms sub-tick (4 s timeout → 20× safety margin). */
-        iwdg_kick();
+        /* 1. Kick IWDG every 200 ms sub-tick (4 s timeout → 20× safety margin),
+         *    but only while every watched task is alive (#174). A late task is
+         *    recorded for the next boot and the kick stops for good. */
+        uint8_t late = obsw_tmon_check(&s_tmon, s_heartbeat);
+        if (late == OBSW_TMON_NONE)
+            iwdg_kick();
+        else
+            obsw_tmon_record_set(&s_wdg_record, late);
 
         /* 2. Optional LCD keepalive (OBSW_LCD_KEEPALIVE, default OFF): kept for
          *    bench A/B only. The panel stays on without it once the backlight
@@ -295,6 +326,13 @@ static void fdir_task(void *param)
         if (!boot_sent) {
             obsw_s5_report(&s_s5, OBSW_S5_INFO,
                            SRDB_EVENT_BOOT_COMPLETE, NULL, 0);
+            /* After an IWDG reset, name the task that missed its deadline
+             * (0 if none was recorded) */
+            if (s_reset_cause == OBSW_DASH_RESET_IWDG) {
+                uint8_t aux = s_reset_culprit;
+                obsw_s5_report(&s_s5, OBSW_S5_MEDIUM,
+                               SRDB_EVENT_WATCHDOG_RESET, &aux, 1);
+            }
             boot_sent = true;
         }
 
@@ -364,7 +402,10 @@ void obsw_fdir_task_init(obsw_tm_store_t *tm_store)
     s_s3.param_pool_len = sizeof(s_hk_define_pool) / sizeof(s_hk_define_pool[0]);
     /* param_table is set by the PUS task, which owns the S20 table */
 
-    /* IWDG — arm it now; first kick occurs on the task's first tick (≤ 1 s). */
+    /* Task monitor — counters are all 0 until the scheduler starts */
+    (void)obsw_tmon_init(&s_tmon, s_tmon_deadlines, s_heartbeat, TMON_TASKS);
+
+    /* IWDG — arm it now; first kick occurs on the task's first sub-tick (200 ms). */
     iwdg_init();
     led_init();
 
@@ -375,6 +416,17 @@ void obsw_fdir_task_init(obsw_tm_store_t *tm_store)
 void obsw_fdir_set_reset_cause(obsw_dash_reset_t cause)
 {
     s_reset_cause = cause;
+    /* Take (and clear) the record on every boot, so a later reset never
+     * reports a stale culprit */
+    uint8_t culprit = obsw_tmon_record_take(&s_wdg_record);
+    s_reset_culprit = (cause == OBSW_DASH_RESET_IWDG) ? culprit : OBSW_TMON_NONE;
+}
+
+void obsw_fdir_heartbeat(obsw_fdir_task_t task)
+{
+    uint32_t i = (uint32_t)task - 1U;
+    if (i < TMON_TASKS)
+        s_heartbeat[i]++;
 }
 
 obsw_s3_ctx_t *obsw_fdir_get_s3_ctx(void)

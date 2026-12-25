@@ -53,6 +53,16 @@ events:
     description: "Software watchdog expired: no kick received within timeout"
     safe_trigger: true
 
+  - id: 0x0011
+    name: watchdog_reset
+    severity: MEDIUM
+    description: "Board was reset by the hardware watchdog (STM32H7 FreeRTOS, reported at boot)"
+    safe_trigger: false
+    auxiliary_data:
+      - name: task
+        type: uint8
+        description: "Task that missed its deadline: 1 TMTC, 2 PUS, 3 AOCS, 4 MODE; 0 none recorded (FDIR itself stalled, or was starved by a higher-priority task)"
+
   # ---- Power faults ------------------------------------------------------
 
   - id: 0x0020

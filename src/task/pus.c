@@ -288,6 +288,7 @@ static void pus_task(void *param)
         /* Wake at least every PUS_POLL_MS so due S11 and S19 TCs run even
          * without uplink traffic. */
         bool have_tc = xQueueReceive(s_tc_queue, &item, pdMS_TO_TICKS(PUS_POLL_MS)) == pdTRUE;
+        obsw_fdir_heartbeat(OBSW_FDIR_TASK_PUS);
         stamp_tm_time();
         if (have_tc) {
             int rc = obsw_tc_dispatcher_feed(&s_dispatcher, item.data, item.len);

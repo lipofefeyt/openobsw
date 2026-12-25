@@ -23,6 +23,7 @@
  */
 
 #include "obsw/task/tmtc.h"
+#include "obsw/task/fdir.h"
 #include "obsw/pus/s1.h"
 #include "obsw/srdb_generated.h"
 #include "obsw/task/pus.h"
@@ -167,6 +168,8 @@ static void tmtc_task(void *param)
     static const uint8_t EOT = 0xFF;
 
     for (;;) {
+        obsw_fdir_heartbeat(OBSW_FDIR_TASK_TMTC);
+
         /* Sleep when UART RX is empty — gives lower-priority tasks CPU time.
          * Re-arm the RXNE interrupt before sleeping so the first incoming
          * byte wakes us within microseconds (the ISR disables it again to
