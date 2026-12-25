@@ -11,6 +11,7 @@
 #include "obsw/obsw.h"
 #include "obsw/aocs/bdot.h"
 #include "obsw/aocs/adcs.h"
+#include "obsw/aocs/pointing.h"
 #include "obsw/pus/s8.h"
 #include "obsw/srdb_generated.h"
 #include "obsw/fdir/fsm.h"
@@ -136,7 +137,7 @@ static uint8_t read_frame(uint8_t *buf, uint16_t bufsize, uint16_t *out_len)
 }
 
 /* ------------------------------------------------------------------ */
-/* Nadir-pointing target (mirrors compute_nadir_quat in sim/main.c)   */
+/* Pointing target: nadir, or commanded with TC(8,1) fn 4 (#175)     */
 /* ------------------------------------------------------------------ */
 
 /* Orbit defaults — match SRDB parameters.yaml defaults.
@@ -144,61 +145,10 @@ static uint8_t read_frame(uint8_t *buf, uint16_t bufsize, uint16_t *out_len)
 #define ZYNQMP_ALT_KM   550.0f
 #define ZYNQMP_INC_DEG   97.4f
 
-static void compute_nadir_quat(float t_s, float alt_km, float inc_deg,
-                                obsw_quat_t *q_out)
+/* Leaving SAFE never reuses an old commanded target (#175) */
+static void on_enter_safe_reset_pointing(void *ctx)
 {
-    static const float MU_EARTH = 3.986004418e14f;
-    static const float R_EARTH  = 6.371e6f;
-    static const float DEG2RAD  = 3.14159265f / 180.0f;
-
-    float r_orbit   = R_EARTH + alt_km * 1.0e3f;
-    float omega_orb = sqrtf(MU_EARTH / (r_orbit * r_orbit * r_orbit));
-    float nu        = omega_orb * t_s;
-    float inc       = inc_deg * DEG2RAD;
-
-    float r[3] = { cosf(nu), sinf(nu) * cosf(inc), sinf(nu) * sinf(inc) };
-    float v[3] = { -sinf(nu), cosf(nu) * cosf(inc), cosf(nu) * sinf(inc) };
-
-    float h[3] = { r[1]*v[2] - r[2]*v[1],
-                   r[2]*v[0] - r[0]*v[2],
-                   r[0]*v[1] - r[1]*v[0] };
-    float hn = sqrtf(h[0]*h[0] + h[1]*h[1] + h[2]*h[2]);
-    if (hn > 1e-10f) { h[0] /= hn; h[1] /= hn; h[2] /= hn; }
-
-    float R[3][3] = {
-        { v[0], h[0], r[0] },
-        { v[1], h[1], r[1] },
-        { v[2], h[2], r[2] },
-    };
-
-    float tr = R[0][0] + R[1][1] + R[2][2];
-    float s;
-    if (tr > 0.0f) {
-        s = 0.5f / sqrtf(tr + 1.0f);
-        q_out->w = 0.25f / s;
-        q_out->x = (R[2][1] - R[1][2]) * s;
-        q_out->y = (R[0][2] - R[2][0]) * s;
-        q_out->z = (R[1][0] - R[0][1]) * s;
-    } else if (R[0][0] > R[1][1] && R[0][0] > R[2][2]) {
-        s = 2.0f * sqrtf(1.0f + R[0][0] - R[1][1] - R[2][2]);
-        q_out->w = (R[2][1] - R[1][2]) / s;
-        q_out->x = 0.25f * s;
-        q_out->y = (R[0][1] + R[1][0]) / s;
-        q_out->z = (R[0][2] + R[2][0]) / s;
-    } else if (R[1][1] > R[2][2]) {
-        s = 2.0f * sqrtf(1.0f + R[1][1] - R[0][0] - R[2][2]);
-        q_out->w = (R[0][2] - R[2][0]) / s;
-        q_out->x = (R[0][1] + R[1][0]) / s;
-        q_out->y = 0.25f * s;
-        q_out->z = (R[2][1] + R[1][2]) / s;
-    } else {
-        s = 2.0f * sqrtf(1.0f + R[2][2] - R[0][0] - R[1][1]);
-        q_out->w = (R[1][0] - R[0][1]) / s;
-        q_out->x = (R[0][2] + R[2][0]) / s;
-        q_out->y = (R[2][1] + R[1][2]) / s;
-        q_out->z = 0.25f * s;
-    }
-    obsw_quat_normalise(q_out);
+    obsw_pointing_reset((obsw_pointing_ctx_t *)ctx);
 }
 
 /* ------------------------------------------------------------------ */
@@ -233,13 +183,17 @@ int main(void)
     obsw_tm_store_t tm_store;
     obsw_tm_store_init(&tm_store);
 
+    /* Pointing target (#175) — before the FSM, whose SAFE hook resets it */
+    obsw_pointing_ctx_t pointing;
+    obsw_pointing_init(&pointing);
+
     /* FSM */
     static const obsw_fsm_tc_entry_t safe_whitelist[] = SRDB_SAFE_TC_WHITELIST;
     obsw_fsm_ctx_t fsm_ctx = {0};
     obsw_fsm_config_t fsm_cfg = {
-        .on_enter_safe     = NULL,
+        .on_enter_safe     = on_enter_safe_reset_pointing,
         .on_exit_safe      = NULL,
-        .hook_ctx          = NULL,
+        .hook_ctx          = &pointing,
         .safe_tc_whitelist = safe_whitelist,
         .whitelist_len     = SRDB_SAFE_TC_COUNT,
     };
@@ -270,13 +224,15 @@ int main(void)
         {.function_id = OBSW_S8_FN_RECOVER_NOMINAL, .fn = fn_recover_nominal, .ctx = &fsm_ctx},
         {.function_id = OBSW_S8_FN_REQUEST_SAFE,    .fn = fn_request_safe,    .ctx = &fsm_ctx},
         {.function_id = OBSW_S8_FN_REQUEST_STANDBY, .fn = fn_request_standby, .ctx = &fsm_ctx},
+        {.function_id = OBSW_S8_FN_SET_POINTING,    .fn = obsw_pointing_s8_set, .ctx = &pointing,
+         .check = obsw_pointing_s8_check},
     };
     obsw_s8_ctx_t s8_ctx = {0};
     s8_ctx.tm_store  = &tm_store;
     s8_ctx.s1        = &s1_ctx;
     s8_ctx.apid      = SRDB_APID_DEFAULT;
     s8_ctx.table     = s8_table;
-    s8_ctx.table_len = 3;
+    s8_ctx.table_len = (uint8_t)(sizeof(s8_table) / sizeof(s8_table[0]));
 
     /* Dispatcher */
     obsw_tc_route_t routes[] = {
@@ -335,9 +291,9 @@ int main(void)
 
             obsw_fsm_mode_t cur_mode = obsw_fsm_mode(&fsm_ctx);
             if (cur_mode == OBSW_FSM_NOMINAL && st_valid && gyro_valid) {
-                obsw_quat_t q_nadir;
-                compute_nadir_quat(sim_time, ZYNQMP_ALT_KM, ZYNQMP_INC_DEG, &q_nadir);
-                obsw_adcs_set_target(&adcs_ctx, &q_nadir);
+                obsw_quat_t q_target;
+                obsw_pointing_target(&pointing, sim_time, ZYNQMP_ALT_KM, ZYNQMP_INC_DEG, &q_target);
+                obsw_adcs_set_target(&adcs_ctx, &q_target);
 
                 obsw_quat_t q = { st_qw, st_qx, st_qy, st_qz };
                 float omega[3] = { gx, gy, gz };

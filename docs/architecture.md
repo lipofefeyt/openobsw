@@ -297,6 +297,36 @@ angular rate. The sign of `q_err` is flipped when its scalar part is negative
 (short path), torque is saturated at `config.max_torque`, and the step
 returns `false` if the measured quaternion has near-zero norm.
 
+### Pointing target: `aocs/pointing.h`
+
+Each control step, the host sim and the ZynqMP loop take `q_cmd` from
+`obsw_pointing_target()` (#175):
+
+| Pointing mode | Target |
+|---|---|
+| NADIR (default) | Body −z towards the Earth, +x along-track, +y orbit normal, on a circular orbit from `orbit_altitude_km` and `orbit_inclination_deg` (`obsw_pointing_nadir()`) |
+| INERTIAL | A body-to-ECI quaternion commanded from the ground, held until changed |
+
+The ground selects it with TC(8,1) function 4 (`OBSW_S8_FN_SET_POINTING`).
+After `function_id` and `args_len`, the arguments are big-endian:
+
+| Command | `args_len` | Arguments |
+|---|---|---|
+| NADIR | 1 | `mode` = 0 (uint8) |
+| INERTIAL | 17 | `mode` = 1 (uint8), then `q_w`, `q_x`, `q_y`, `q_z` (float32) |
+
+The quaternion must have unit length within 1e-3; it is not normalised on
+board. Anything else (wrong length, unknown mode, a quaternion off unit
+length, NaN) is refused before acceptance with TM(1,2) code `0x0005`. The
+check runs in S8 through the entry's optional `check` callback.
+
+Entering SAFE sets the mode back to NADIR, so leaving SAFE never reuses an
+old target. HK set 8 (`aocs_pointing_hk`) reports the mode, the target
+quaternion and the attitude error from it.
+
+The STM32H7 FreeRTOS image has no star tracker, so it never runs PD control
+and does not register function 4.
+
 ### S20-tunable gains
 
 | SRDB parameter | ID | Default | Unit | Controller |

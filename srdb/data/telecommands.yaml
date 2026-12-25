@@ -97,7 +97,7 @@ telecommands:
     parameters:
       - name: function_id
         type: uint16
-        description: "Function ID (1=recover_nominal)"
+        description: "Function ID: 1 recover_nominal, 2 request_safe, 3 request_standby, 4 set_pointing (args: mode uint8, 0 NADIR | 1 INERTIAL + q_w q_x q_y q_z float32, unit norm)"
       - name: args_len
         type: uint8
         description: "Length of arguments in bytes"

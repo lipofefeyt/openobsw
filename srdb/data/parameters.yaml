@@ -324,7 +324,7 @@ parameters:
 
   - id: 0x20B0
     name: aocs_angle_err_rad
-    description: "Attitude error angle from nadir target (valid in NOMINAL mode)"
+    description: "Attitude error angle from the pointing target (valid in NOMINAL mode)"
     type: float32
     ptc: 5
     pfc: 1
@@ -353,6 +353,51 @@ parameters:
       - {value: 0, label: 'OFF'}
       - {value: 1, label: BDOT}
       - {value: 2, label: PD}
+
+  # ---- AOCS pointing (S3 HK set_id=8, #175) --------------------------------
+
+  - id: 0x20B3
+    name: aocs_pointing_mode
+    description: "NOMINAL pointing target: NADIR (default; set again on SAFE entry) or INERTIAL (commanded with TC(8,1) function 4)"
+    type: uint8
+    ptc: 1
+    pfc: 8
+    subsystem: AOCS/Control
+    enumeration:
+      - {value: 0, label: NADIR}
+      - {value: 1, label: INERTIAL}
+
+  - id: 0x20B4
+    name: aocs_target_q_w
+    description: "Target attitude quaternion, body to ECI, scalar part (nadir target or commanded inertial target)"
+    type: float32
+    ptc: 5
+    pfc: 1
+    subsystem: AOCS/Control
+
+  - id: 0x20B5
+    name: aocs_target_q_x
+    description: "Target attitude quaternion, body to ECI, x"
+    type: float32
+    ptc: 5
+    pfc: 1
+    subsystem: AOCS/Control
+
+  - id: 0x20B6
+    name: aocs_target_q_y
+    description: "Target attitude quaternion, body to ECI, y"
+    type: float32
+    ptc: 5
+    pfc: 1
+    subsystem: AOCS/Control
+
+  - id: 0x20B7
+    name: aocs_target_q_z
+    description: "Target attitude quaternion, body to ECI, z"
+    type: float32
+    ptc: 5
+    pfc: 1
+    subsystem: AOCS/Control
 
   # ---- AOCS B-dot HIL state (S3 HK set_id=7) — raw sensor + actuator -------
 

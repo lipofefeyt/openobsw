@@ -24,10 +24,16 @@ Pass criterion
 --------------
   attitude_error_to_nadir < 2° within 120 s
 
+With --inertial W X Y Z, the harness commands that body-to-ECI attitude
+with TC(8,1) function 4 (#175) instead, starts --angle-deg away from it,
+and the error is measured against it. With --hold-s, the error must also
+stay below 2° for that long after it first gets there.
+
 Usage
 -----
   source scripts/activate.sh
   python3 sim/adcs_harness.py [--sim PATH] [--dt DT] [--angle-deg DEG]
+  python3 sim/adcs_harness.py --inertial 0.7071 0.7071 0 0 --hold-s 60
   adcs-harness          # activate.sh alias
 """
 
@@ -190,6 +196,11 @@ def parse_args():
     p.add_argument('--inertia',   nargs=3, type=float, default=None,
                    metavar=('IXX', 'IYY', 'IZZ'),
                    help='principal moments [kg·m²] (default: read from OBSW S20)')
+    p.add_argument('--inertial', nargs=4, type=float, default=None,
+                   metavar=('W', 'X', 'Y', 'Z'),
+                   help='command this inertial target with TC(8,1) fn 4 instead of nadir')
+    p.add_argument('--hold-s', type=float, default=0.0, metavar='S',
+                   help='after first reaching the threshold, the error must stay below it this long')
     p.add_argument('--plot', metavar='PATH', default=None,
                    help='save convergence plot to PATH (e.g. adcs_convergence.png)')
     return p.parse_args()
@@ -254,22 +265,34 @@ def _run(args, proc):
     I     = np.diag(I_diag)
     I_inv = np.linalg.inv(I)
 
+    # ── Target ────────────────────────────────────────────────────────────
+    if args.inertial:
+        q_cmd = np.array(args.inertial, dtype=float)
+        if abs(np.linalg.norm(q_cmd) - 1.0) > 1e-3:
+            print('ERROR: --inertial quaternion must be unit length (OBSW refuses it otherwise)')
+            return 2
+        target    = lambda _t: q_cmd                         # noqa: E731
+        tgt_label = f'commanded inertial {np.round(q_cmd, 4).tolist()}'
+    else:
+        target    = lambda _t: nadir_quat(_t, r_orbit, inc_rad)  # noqa: E731
+        tgt_label = 'nadir-pointing LVLH frame (body -z toward Earth)'
+
     # ── Initial state ─────────────────────────────────────────────────────
-    # Body starts at nadir attitude plus angle_deg mispointing about body z.
-    # q = q_nadir(0) ⊗ q_err_0 gives 45° error relative to nadir target.
-    q_nadir_0 = nadir_quat(0.0, r_orbit, inc_rad)
+    # Body starts at the target attitude plus angle_deg mispointing about
+    # body z: q = q_target(0) ⊗ q_err_0.
     q_err_0   = quat_from_axis_angle([0, 0, 1], math.radians(args.angle_deg))
-    q         = quat_multiply(q_nadir_0, q_err_0)
+    q         = quat_multiply(target(0.0), q_err_0)
     omega     = np.zeros(3)
 
     print(f'  alt={alt_km:.0f} km, inc={inc_deg:.1f}°  (orbit source: '
           f'{"CLI" if args.alt_km is not None else "OBSW S20"})')
     print(f'  Inertia: {I_diag} kg·m²  (source: {inertia_src})')
     print(f'  ADCS gains: Kp={kp:.3f}, Kd={kd:.3f}  (from OBSW S20)')
-    print(f'  Initial error from nadir: {args.angle_deg:.0f}° about body z-axis')
-    print(f'  Target: nadir-pointing LVLH frame (body -z toward Earth)')
+    print(f'  Initial error from target: {args.angle_deg:.0f}° about body z-axis')
+    print(f'  Target: {tgt_label}')
     print()
-    print(f'Pass criterion: error < {PASS_THRESHOLD_DEG}° within {args.max_t:.0f} s')
+    hold = f', then held for {args.hold_s:.0f} s' if args.hold_s > 0 else ''
+    print(f'Pass criterion: error < {PASS_THRESHOLD_DEG}° within {args.max_t:.0f} s{hold}')
     print()
 
     # ── Transition to NOMINAL via TC(8,1) fid=1 ──────────────────────────
@@ -279,15 +302,23 @@ def _run(args, proc):
     print('  Transition complete.')
     print()
 
+    if args.inertial:
+        print('Commanding the inertial target via TC(8,1) fid=4...')
+        send_tc(proc, build_tc(APID_DEFAULT, 8, 1,
+                               struct.pack('>HBB4f', 4, 17, 1, *args.inertial)))
+        drain_tc_response(proc)
+        print()
+
     # ── Simulation loop ───────────────────────────────────────────────────
     report_every = max(1, int(10.0 / dt))
     converged_at = None
+    max_err_held = 0.0
     step         = 0
     t            = 0.0
     history_t    = []
     history_err  = []
 
-    while t <= args.max_t:
+    while t <= args.max_t + args.hold_s:
         send_sensor(proc, NO_FIELD, q, omega, t,
                     mag_valid=0, st_valid=1, gyro_valid=1)
         act = recv_tick(proc)
@@ -299,7 +330,7 @@ def _run(args, proc):
         t    += dt
         step += 1
 
-        q_tgt   = nadir_quat(t, r_orbit, inc_rad)
+        q_tgt   = target(t)
         err_rad = attitude_error_rad(q, q_tgt)
         err_deg = math.degrees(err_rad)
 
@@ -312,22 +343,36 @@ def _run(args, proc):
                   f'|ω|={omega_mag:.4f} rad/s  '
                   f'ctrl={act.controller}')
 
-        if err_rad < PASS_THRESHOLD_RAD:
-            converged_at = t
-            print(f'\n[PASS] nadir error = {err_deg:.2f}° < {PASS_THRESHOLD_DEG}°'
-                  f' at t={t:.1f} s')
-            break
+        if converged_at is None:
+            if err_rad < PASS_THRESHOLD_RAD:
+                converged_at = t
+                print(f'\n  reached: error = {err_deg:.2f}° < {PASS_THRESHOLD_DEG}°'
+                      f' at t={t:.1f} s')
+                if args.hold_s <= 0:
+                    break
+            elif t > args.max_t:
+                break
+        else:
+            max_err_held = max(max_err_held, err_deg)
+            if err_rad >= PASS_THRESHOLD_RAD:
+                print(f'\n[FAIL] error rose to {err_deg:.2f}° at t={t:.1f} s while holding')
+                converged_at = None
+                break
+            if t >= converged_at + args.hold_s:
+                break
 
-    if converged_at is None:
-        q_tgt   = nadir_quat(t, r_orbit, inc_rad)
-        err_rad = attitude_error_rad(q, q_tgt)
-        print(f'\n[FAIL] nadir error={math.degrees(err_rad):.2f}° after {t:.0f} s')
+    passed = converged_at is not None
+    if passed:
+        held = f', held {args.hold_s:.0f} s (max {max_err_held:.2f}°)' if args.hold_s > 0 else ''
+        print(f'\n[PASS] error < {PASS_THRESHOLD_DEG}° at t={converged_at:.1f} s{held}')
+    elif history_err and history_err[-1] >= PASS_THRESHOLD_DEG:
+        print(f'\n[FAIL] error={history_err[-1]:.2f}° after {t:.0f} s')
 
     if args.plot:
         _save_adcs_plot(args.plot, history_t, history_err, converged_at,
                         PASS_THRESHOLD_DEG, args.max_t)
 
-    return 0 if converged_at is not None else 1
+    return 0 if passed else 1
 
 
 def _save_adcs_plot(path, history_t, history_err, converged_at,

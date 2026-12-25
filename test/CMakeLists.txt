@@ -123,6 +123,11 @@ target_link_libraries(test_adcs PRIVATE obsw unity m)
 target_compile_options(test_adcs PRIVATE ${TEST_SUPPRESS})
 add_test(NAME adcs COMMAND test_adcs)
 
+add_executable(test_pointing unit/test_pointing.c)
+target_link_libraries(test_pointing PRIVATE obsw unity m)
+target_compile_options(test_pointing PRIVATE ${TEST_SUPPRESS})
+add_test(NAME pointing COMMAND test_pointing)
+
 # Integration
 add_executable(test_tc_pipeline integration/test_tc_pipeline.c)
 target_link_libraries(test_tc_pipeline PRIVATE obsw unity)

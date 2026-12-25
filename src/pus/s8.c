@@ -49,6 +49,11 @@ int obsw_s8_perform(const obsw_tc_t *tc, obsw_tc_responder_t respond, void *ctx)
         return -1;
     }
 
+    if ((entry->check != NULL) && !entry->check(args, args_len, entry->ctx)) {
+        (void)obsw_s1_accept_failure(s->s1, tc, OBSW_S1_FAIL_ILLEGAL_APP_DATA);
+        return -1;
+    }
+
     (void)obsw_s1_accept_success(s->s1, tc);
 
     int rc = entry->fn(args, args_len, entry->ctx);

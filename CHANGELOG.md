@@ -6,6 +6,28 @@ README roadmap. Releases before v0.16 are described on the
 
 ## [Unreleased]
 
+### Added
+
+- **Commanded pointing in NOMINAL** (#175). NOMINAL used to point at nadir
+  only: the host sim and ZynqMP recomputed the nadir target every step.
+  TC(8,1) **function 4** (`OBSW_S8_FN_SET_POINTING`) now selects NADIR
+  (args: `0`) or INERTIAL (args: `1` and a unit body-to-ECI quaternion,
+  four big-endian float32), held until changed. A quaternion off unit
+  length by more than 1e-3, NaN, or any other argument layout is refused
+  with TM(1,2) `0x0005`. Entering SAFE returns to NADIR. With no command,
+  behaviour is unchanged. The logic is a new core module, `aocs/pointing`,
+  which also takes over the nadir computation the sim and ZynqMP each had a
+  copy of (OBSW-SRS-206, OBSW-SRS-207).
+  - **S8:** function table entries gain an optional `check` callback that
+    refuses bad arguments with TM(1,2) `0x0005` before acceptance
+    (OBSW-SRS-143). Existing tables are unaffected.
+  - **SRDB:** parameters `aocs_pointing_mode` (`0x20B3`, NADIR/INERTIAL)
+    and `aocs_target_q_w/x/y/z` (`0x20B4`–`0x20B7`); new HK set 8
+    `aocs_pointing_hk` (mode, target quaternion, attitude error), enabled
+    every 5 ticks on the host sim (OBSW-SRS-208).
+  - `sim/adcs_harness.py --inertial W X Y Z --hold-s S` checks a commanded
+    attitude in closed loop.
+
 ### Fixed
 
 - **TC packet CRC checked** (#173). The dispatcher now checks the 2-byte

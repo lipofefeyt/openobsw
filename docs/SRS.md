@@ -286,8 +286,11 @@ The software shall execute the function registered under the function ID of TC(8
 The software shall reject TC(8,1) for an unknown function ID (code `0x0004`) or an argument length larger than the TC carries (code `0x0005`), without calling any function.
 
 **OBSW-SRS-142** `[S8]` `IMPLEMENTED` `T`
-The reference builds shall register function 1 to command NOMINAL, function 2 to command SAFE and function 3 to command STANDBY.
-*Evidence: `test/system` on the host sim; Renode ZynqMP NOMINAL test.*
+The reference builds shall register function 1 to command NOMINAL, function 2 to command SAFE and function 3 to command STANDBY. The host sim and the ZynqMP build shall also register function 4 to set the pointing target (OBSW-SRS-206).
+*Evidence: `test/system` on the host sim; Renode ZynqMP NOMINAL test; inspection of `src/platform/zynqmp/main.c` for function 4.*
+
+**OBSW-SRS-143** `[S8]` `IMPLEMENTED` `T`
+A function table entry may carry an argument check. When the check refuses the TC's arguments, the software shall reject the TC with TM(1,2) code `0x0005` before acceptance, without calling the function. *(#175)*
 
 ---
 
@@ -398,6 +401,15 @@ Controller gains (`bdot_gain`, `bdot_hpf_tau`, `adcs_kp`, `adcs_kd`) shall be ch
 
 **OBSW-SRS-205** `[AOC]` `IMPLEMENTED` `T`
 Quaternion operations shall reject a zero-norm quaternion and null inputs instead of producing undefined values.
+
+**OBSW-SRS-206** `[AOC]` `IMPLEMENTED` `T`
+In NOMINAL, the target quaternion shall be the nadir attitude (body −z towards the Earth, +x along-track) by default, or an inertial body-to-ECI quaternion commanded with TC(8,1) function 4. Function 4 shall take one byte, mode 0 (NADIR), or 17 bytes, mode 1 (INERTIAL) followed by the quaternion as four big-endian float32; any other argument, or a quaternion whose norm differs from 1 by more than 1e-3 or is not finite, shall be rejected with TM(1,2) code `0x0005` and leave the target unchanged. *(#175)*
+
+**OBSW-SRS-207** `[AOC]` `IMPLEMENTED` `T`
+Entering SAFE shall set the pointing mode back to NADIR, so that a commanded target is never reused after leaving SAFE. *(#175)*
+
+**OBSW-SRS-208** `[AOC]` `IMPLEMENTED` `T`
+The host sim shall report HK set 8 (`aocs_pointing_hk`) with the pointing mode, the target quaternion in use and the attitude error from it. *(#175)*
 
 ---
 
