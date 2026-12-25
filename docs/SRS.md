@@ -453,8 +453,12 @@ The host sim shall implement wire protocol v4, in which the sensor frame (0x02) 
 When a sensor frame has `thermal_valid` set, the host sim shall write `obc_temperature_raw` into `obc_temperature` (S20 0x0001, SRDB raw counts) before that tick's S12 monitoring and housekeeping; when it is clear, `obc_temperature` shall keep its last value, set by an earlier frame or by TC(20,1).
 
 **OBSW-SRS-247** `[SIM]` `IMPLEMENTED` `I`
-On the targets that speak wire protocol v4 over a UART (STM32H7 FreeRTOS, STM32H7 superloop, ZynqMP), the software shall read every frame to the end of its declared length, also a frame too long to keep, whose body it shall drop, and shall answer every frame with one `0xFF`. ZynqMP shall drain TM packets up to `OBSW_TM_MAX_PACKET_LEN`. *(#152)*
+On the targets that speak wire protocol v4 over a UART (STM32H7 FreeRTOS, STM32H7 superloop, ZynqMP), the software shall read every frame to the end of its declared length, also a frame too long to keep, whose body it shall drop, and shall answer every frame with one `0xFF`; on STM32H7 FreeRTOS a frame may also end early by timeout (OBSW-SRS-249). ZynqMP shall drain TM packets up to `OBSW_TM_MAX_PACKET_LEN`. *(#152)*
 *Evidence: inspection of `src/task/tmtc.c`, `src/platform/stm32h7/main.c` and `src/platform/zynqmp/main.c`; Renode `renode/test_framing.py` on each of the three targets (local, not in CI).*
+
+**OBSW-SRS-249** `[SIM]` `IMPLEMENTED` `I`
+On the STM32H7 FreeRTOS build, the TMTC task shall wait for each byte of a frame by blocking, not by busy-waiting, so the lower-priority tasks keep running while a frame arrives. When the next byte of a frame does not arrive within 50 ms, it shall abandon the frame, answer it with one `0xFF`, count it as a framing error in the link statistics, and wait for a new frame. A stalled or very long frame shall therefore not stop the hardware watchdog from being kicked. The superloop and ZynqMP builds, which have no hardware watchdog, still wait without a timeout. *(#183)*
+*Evidence: inspection of `src/task/tmtc.c`; Renode `renode/test_framing.py --target stm32h7-freertos`, checks 5 and 6 (local, not in CI).*
 
 **OBSW-SRS-242** `[SIM]` `IMPLEMENTED` `T`
 The host sim shall boot in SAFE.
@@ -550,7 +554,7 @@ The software shall lay out a status snapshot (mode, OBT, reset cause, TC/TM link
 Displayed numbers shall saturate at the largest value their field can show instead of wrapping or overflowing it; NaN shall show as `nan`, and invalid sensor or actuator data shall show as absent.
 
 **OBSW-SRS-312** `[UI]` `IMPLEMENTED` `T`
-The software shall count TC frames received, TM packets sent and TM(1,2)/TM(1,8) failure reports sent with counters that saturate at 999999, and record the service and subservice of the last TM and the event ID and severity of the last TM(5,1..4). A packet too short for the PUS-C TM secondary header shall be counted but not classified.
+The software shall count TC frames received, TM packets sent, TM(1,2)/TM(1,8) failure reports sent and frames abandoned mid-frame (#183) with counters that saturate at 999999, and record the service and subservice of the last TM and the event ID and severity of the last TM(5,1..4). A packet too short for the PUS-C TM secondary header shall be counted but not classified.
 
 **OBSW-SRS-313** `[UI]` `IMPLEMENTED` `I`
 The STM32H7 FreeRTOS build shall show the dashboard on the ST7735R LCD once per second from the FDIR task only, redrawing only the character cells that changed since the previous frame.

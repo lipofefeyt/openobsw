@@ -239,6 +239,10 @@ void test_link_counts_and_classifies_tm(void)
 
     obsw_dash_link_note_tc(&l);
     obsw_dash_link_note_tc(&l);
+    obsw_dash_link_note_frame_error(&l);
+    obsw_dash_link_note_frame_error(NULL); /* ignored */
+    TEST_ASSERT_EQUAL_UINT32(1U, l.frame_err);
+    TEST_ASSERT_EQUAL_UINT32(2U, l.tc_rx); /* a framing error is not a TC */
     obsw_dash_link_note_tm(&l, pkt, make_tm(pkt, 1U, 1U, 0U));
     obsw_dash_link_note_tm(&l, pkt, make_tm(pkt, 17U, 2U, 0U));
     TEST_ASSERT_EQUAL_UINT32(2U, l.tc_rx);
@@ -303,11 +307,14 @@ void test_link_counters_saturate(void)
     l.tc_rx  = OBSW_DASH_COUNTER_MAX;
     l.tm_tx  = OBSW_DASH_COUNTER_MAX;
     l.tc_rej = OBSW_DASH_COUNTER_MAX;
+    l.frame_err = OBSW_DASH_COUNTER_MAX;
     obsw_dash_link_note_tc(&l);
     obsw_dash_link_note_tm(&l, pkt, make_tm(pkt, 1U, 2U, 0U));
+    obsw_dash_link_note_frame_error(&l);
     TEST_ASSERT_EQUAL_UINT32(OBSW_DASH_COUNTER_MAX, l.tc_rx);
     TEST_ASSERT_EQUAL_UINT32(OBSW_DASH_COUNTER_MAX, l.tm_tx);
     TEST_ASSERT_EQUAL_UINT32(OBSW_DASH_COUNTER_MAX, l.tc_rej);
+    TEST_ASSERT_EQUAL_UINT32(OBSW_DASH_COUNTER_MAX, l.frame_err);
 }
 
 int main(void)
