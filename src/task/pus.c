@@ -328,9 +328,10 @@ static void pus_task(void *param)
         ran = (uint8_t)(ran + obsw_s19_run(&s19_ctx, &s_dispatcher));
         taskEXIT_CRITICAL();
 
-        /* Wake TMTC to drain any TM we just produced. */
+        /* Wake TMTC to drain any TM we just produced. Give (count) the
+         * notification so it is not lost if TMTC is not waiting yet (#183). */
         if (have_tc || ran > 0U)
-            xTaskNotify(s_tmtc_handle, 0, eNoAction);
+            xTaskNotifyGive(s_tmtc_handle);
     }
 }
 

@@ -59,6 +59,17 @@ Owns the UART. When no byte is waiting it re-arms the RXNE interrupt and
 sleeps for up to 1 ms (`ulTaskNotifyTake`); the first byte of a frame, or a
 notify from the PUS task, wakes it.
 
+It waits for every later byte of a frame the same way, blocking on the RXNE
+interrupt with a 50 ms limit (`TMTC_BYTE_TIMEOUT_MS`) instead of spinning.
+FDIR and the other lower-priority tasks therefore keep running while a frame
+arrives (#183). Before that, a frame that stopped halfway, or the discard of
+a 65,535-byte frame (about 5.7 s at 115,200 baud), held the CPU at priority
+4 until the IWDG reset the board. A frame whose next byte doesn't arrive
+within the limit is abandoned, answered with one `0xFF` and counted in the
+link statistics (`frame_err`). Both the interrupt and the PUS task give the
+notification (it counts), so a wake-up that arrives just before TMTC waits is
+not lost (OBSW-SRS-249).
+
 **Uplink:** reads wire protocol v{{ OBSW_WIRE_PROTOCOL_VERSION }} frames (`[type][uint16 BE len][body]`).
 A TC frame (type `0x01`, body up to 512 B) goes on the TC queue for the PUS
 task as an `obsw_tc_frame_item_t`. The queue holds 4; when it is full the TC
