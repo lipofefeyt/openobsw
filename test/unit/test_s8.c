@@ -48,11 +48,13 @@ static int fn_failing(const uint8_t *args, uint8_t args_len, void *ctx)
     return -1;
 }
 
-/* Accepts only a single argument byte equal to 0x42 */
-static bool check_0x42(const uint8_t *args, uint8_t args_len, void *ctx)
+/* Accepts only a single argument byte equal to 0x42; 0x07 gives the mode code */
+static uint16_t check_0x42(const uint8_t *args, uint8_t args_len, void *ctx)
 {
     (void)ctx;
-    return (args_len == 1U) && (args[0] == 0x42U);
+    if ((args_len == 1U) && (args[0] == 0x07U))
+        return OBSW_S1_FAIL_MODE_GATED;
+    return ((args_len == 1U) && (args[0] == 0x42U)) ? 0U : OBSW_S1_FAIL_ILLEGAL_APP_DATA;
 }
 
 static obsw_s8_entry_t table[] = {
@@ -247,6 +249,14 @@ void test_check_refuses_arguments_before_acceptance(void)
     TEST_ASSERT_EQUAL_UINT8(2, pkt.payload[2]); /* TM(1,2) */
     TEST_ASSERT_EQUAL_HEX16(OBSW_S1_FAIL_ILLEGAL_APP_DATA,
                             (uint16_t)((pkt.payload[15] << 8) | pkt.payload[16]));
+
+    setup_ctx();
+    ud[3] = 0x07; /* the check's own code is reported */
+    TEST_ASSERT_NOT_EQUAL(0, obsw_s8_perform(&tc, NULL, &s8));
+    pkt = dequeue_pkt(buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_HEX16(OBSW_S1_FAIL_MODE_GATED,
+                            (uint16_t)((pkt.payload[15] << 8) | pkt.payload[16]));
+    TEST_ASSERT_EQUAL_INT(0, fn_call_count);
 
     setup_ctx();
     ud[3] = 0x42; /* accepted by the check */

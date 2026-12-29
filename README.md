@@ -117,7 +117,7 @@ pytest srdb/tests
 ### Tests and traceability
 
 - C unit and integration tests under ctest (Unity).
-- System tests: `pytest test/system` drives the built `obsw_sim` over wire protocol v4 (set `OBSW_SIM` to another binary).
+- System tests: `pytest test/system` drives the built `obsw_sim` over wire protocol v5 (set `OBSW_SIM` to another binary).
 - SRDB Python tests: `pytest srdb/tests`.
 - Requirements: [docs/SRS.md](docs/SRS.md), with the matrix on the [Traceability](https://openobsw.readthedocs.io/en/latest/traceability/) page. Every test names the requirements it verifies (`/* @verifies OBSW-SRS-NNN */` in C, `@pytest.mark.requirement` in Python). `python3 tools/trace.py --lib build/src/libobsw.a --out build/traceability.md` checks that every implemented requirement is tested and writes the matrix; CI runs it on every PR.
 - Static analysis: CI runs cppcheck with the MISRA C:2012 addon on the core library and fails on any finding outside the documented Advisory deviations ([docs/misra-deviations.md](docs/misra-deviations.md)).
@@ -141,7 +141,7 @@ openobsw/
 │   ├── hal/         UART, I2C, QMC5883L, LCD per target
 │   └── platform/    STM32H7 and ZynqMP entry points, startup, linker scripts
 ├── targets/msp430-fr5969/   MSP430 build
-├── sim/             host sim: wire protocol v4 over stdin/stdout
+├── sim/             host sim: wire protocol v5 over stdin/stdout
 ├── renode/          ZynqMP and STM32H7 Renode platforms and tests (run locally)
 ├── srdb/            Spacecraft Resource Database: YAML → C header + XTCE
 ├── docs/            documentation site sources (mkdocs, Read the Docs)
@@ -157,7 +157,7 @@ See [Architecture](https://openobsw.readthedocs.io/en/latest/architecture/),
 
 ---
 
-## Wire protocol v4
+## Wire protocol v5
 
 The same framing runs over stdin/stdout (host sim), the QEMU pipe and the
 target UARTs (Renode exposes them as a socket). MSP430 uses its own framing.
@@ -170,7 +170,7 @@ Host/SVF → OBSW:
   [0x02][uint16 BE len][sensor_frame_t]     MAG/GYRO/ST + OBC thermal injection
 
 OBSW → Host/SVF:
-  [0x03][uint16 BE len][actuator_frame_t]   MTQ dipoles + RW torques
+  [0x03][uint16 BE len][actuator_frame_t]   MTQ dipoles + RW torques + thrust
   [0x04][uint16 BE len][TM space packet]    TM downlink
   [0xFF]                                    End of tick (sync byte)
 ```
@@ -180,8 +180,9 @@ quaternion + valid, GYRO xyz + valid, sim_time, OBC temperature (int16 SRDB
 raw counts) + valid. The host sim exits on a sensor frame of any other length
 (a v3 sender's 47 bytes, for one).
 
-`actuator_frame_t` (29 bytes, packed, little-endian): MTQ dipoles xyz, RW
-torques xyz, controller byte, sim_time.
+`actuator_frame_t` (41 bytes, packed, little-endian): MTQ dipoles xyz, RW
+torques xyz, controller byte, sim_time, thruster force xyz (added in v5,
+#180).
 
 PUS TC/TM content is big-endian, per PUS-C.
 
@@ -247,7 +248,7 @@ on creation.
 | v0.16 | Tell the truth | Tag the v0.12–v0.15 work; S6, TC(3,1) and S9 routed; rejected TCs reach TM(1,2) (#80); SAFE whitelist on every target (#86); HK big-endian (#82); SRDB tests and `-Werror` in CI; README rewrite | ✅ Done |
 | v0.17 | Qualification baseline | SRS (78 requirements) with test traceability in CI; `obsw_sim` system tests; coverage gate ≥ 90% core lines; cppcheck + MISRA C:2012, Required rules at zero (#74); MSP430 build in CI | ✅ Done |
 | v0.18 | Service parity with OpenSVF | S11 scheduling, S12 monitoring, S19 event-action (#79; S15 deferred, S23 out of scope); TC(3,3) delete (#91); repeated TC arguments in the SRDB (#92); HK layouts taken from the SRDB; MISRA 12.1 and 13.3 enforced | ✅ Done |
-| v0.19 | Recovery evidence | Wire protocol v4 with an OBC thermal input (#122); every TM packet stamped with on-board time; S12 monitoring commands SAFE on STM32H7 FreeRTOS; SRDB safe-trigger list on every target; host sim mode-transition events; S12 event aux as float32; LEOP autonomy timer (#111); STM32H750 LCD dashboard | ✅ Done |
+| v0.19 | Recovery evidence | OBC thermal input in the sensor frame, as protocol version 4 (#122); every TM packet stamped with on-board time; S12 monitoring commands SAFE on STM32H7 FreeRTOS; SRDB safe-trigger list on every target; host sim mode-transition events; S12 event aux as float32; LEOP autonomy timer (#111); STM32H750 LCD dashboard | ✅ Done |
 | v0.20 | Documentation | Documentation site on Read the Docs: generated ICD, SRDB, traceability and target capability pages, known limits (#134 to #139); aarch64 sim and STM32H7 FreeRTOS in CI; Renode STM32H750 TC path (#106) and S3 interval test (#51) | ✅ Done |
 | v0.21 | Robustness | One TM packet sequence per store (#151); TM store locked between FreeRTOS tasks (#150); no task stack overruns on STM32H7 FreeRTOS (#170); target UART framing kept in step, full TC queue reported as `0x0008` (#152); ZynqMP start-up and NOMINAL fixes (#147, #160); docs values from source and pages per reader (#137, #138) | ✅ Done |
 | v0.22 | Hardware loop | B-dot HPF validation on opensvf-kde (#70); STM32H750 PLL at 480 MHz (#72); B-dot HIL and ICM-42688 gyro (#52, #53); STM32H750 Renode SIL (#54, #55); convergence harness (#67, #68); YAMCS-encodable XTCE commands (#108) | Next |

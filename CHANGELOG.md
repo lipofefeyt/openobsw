@@ -6,7 +6,27 @@ README roadmap. Releases before v0.16 are described on the
 
 ## [Unreleased]
 
+**Wire protocol v5** (#180): the actuator frame grows from 29 to 41 bytes
+with the thruster force at the end. The sensor frame is unchanged.
+Consumers that check the actuator frame length, or the protocol version in
+the start-up banner, must update; the in-repo decoders,
+`contrib/svf_protocol` and the ZynqMP image are updated.
+
 ### Added
+
+- **Thruster burns on the host sim** (#180). TC(8,1) **function 5** starts
+  a burn (args: duration [s], force x/y/z [N], float32 BE) and
+  **function 6** stops it. The force goes out in the actuator frame (wire
+  protocol v5) for the duration and then drops to zero; the last, partial
+  tick is scaled so the impulse is exact. Refused with TM(1,2) `0x0005`: NaN
+  or infinite values, non-positive duration, or a component above
+  `thruster_max_force` (new S20 parameter `0x3021`, default 1 N). Refused
+  with `0x0007` outside NOMINAL, and leaving NOMINAL ends a burn. The logic
+  is a new core module, `aocs/thruster` (OBSW-SRS-209, OBSW-SRS-210,
+  OBSW-SRS-248).
+  - **S8:** the entry `check` callback added for #175 now returns a TM(1,2)
+    failure code (0 = accept) instead of a bool, so a check can report
+    `0x0007`. Not yet released, so no consumer is affected.
 
 - **Commanded pointing in NOMINAL** (#175). NOMINAL used to point at nadir
   only: the host sim and ZynqMP recomputed the nadir target every step.

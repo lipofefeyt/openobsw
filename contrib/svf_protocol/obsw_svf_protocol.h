@@ -5,7 +5,7 @@
  * Drop this header + obsw_svf_protocol.c into your OBSW to add
  * OpenSVF Software-in-the-Loop (SIL) support in ~4 hours.
  *
- * Wire protocol v4 — type-prefixed frames:
+ * Wire protocol v5 — type-prefixed frames:
  *
  *   SVF → OBSW stdin:
  *     [0x01][uint16 BE len][TC bytes]        TC uplink
@@ -50,11 +50,11 @@ extern "C" {
 #define SVF_FRAME_TM        0x04U  /**< PUS TM packet (OBSW → SVF)    */
 #define SVF_SYNC_BYTE       0xFFU  /**< End of tick marker             */
 
-#define SVF_PROTOCOL_VERSION 4U    /**< Wire protocol version          */
+#define SVF_PROTOCOL_VERSION 5U    /**< Wire protocol version          */
 
 /* ------------------------------------------------------------------ */
 /* Sensor frame (SVF → OBSW, type 0x02)                               */
-/* All fields little-endian. Total size: 50 bytes (v4).               */
+/* All fields little-endian. Total size: 50 bytes (v4, v5).           */
 /* ------------------------------------------------------------------ */
 
 #pragma pack(push, 1)
@@ -83,7 +83,7 @@ typedef struct {
 
 /* ------------------------------------------------------------------ */
 /* Actuator frame (OBSW → SVF, type 0x03)                            */
-/* All floats little-endian. Total size: 29 bytes.                    */
+/* All floats little-endian. Total size: 41 bytes (v5).              */
 /* ------------------------------------------------------------------ */
 
 #pragma pack(push, 1)
@@ -96,6 +96,9 @@ typedef struct {
     float    rw_torque_z;   /**< RW torque Z [Nm]                    */
     uint8_t  controller;    /**< 0 = b-dot, 1 = ADCS PD              */
     float    sim_time;      /**< Echo of received sim_time           */
+    float    thrust_x;      /**< Thruster force X [N] (v5)           */
+    float    thrust_y;      /**< Thruster force Y [N]                */
+    float    thrust_z;      /**< Thruster force Z [N]                */
 } svf_actuator_frame_t;
 #pragma pack(pop)
 
@@ -138,7 +141,7 @@ extern void svf_io_debug(const char *s);
 /**
  * Print the start-up banner through svf_io_debug():
  *
- *   [OBSW] Host sim started (wire protocol v4).
+ *   [OBSW] Host sim started (wire protocol v5).
  *   [OBSW] SRDB version: <srdb_version>
  *
  * OpenSVF checks the protocol version on the first line and warns when

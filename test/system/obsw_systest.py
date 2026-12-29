@@ -1,5 +1,5 @@
 """
-Helpers for the system tests: build a wire protocol v4 input stream for
+Helpers for the system tests: build a wire protocol v5 input stream for
 obsw_sim and parse its output.
 
 Kept out of conftest.py so that tests import them by a name no other test
@@ -19,6 +19,9 @@ REPO = Path(__file__).resolve().parents[2]
 FRAME_TC = 0x01
 FRAME_SENSOR = 0x02
 FRAME_ACTUATOR = 0x03
+# obsw_actuator_frame_t, wire protocol v5: dipole xyz, torque xyz, controller,
+# sim_time, thrust xyz
+ACTUATOR_FMT = "<3f3fBf3f"
 FRAME_TM = 0x04
 END_OF_TICK = 0xFF
 
@@ -36,6 +39,7 @@ FAIL_ILLEGAL_SUBSVC = 0x0003
 FAIL_ILLEGAL_APP_DATA = 0x0005
 FAIL_MEM_ACCESS = 0x0006
 FAIL_MODE_GATED = 0x0007
+PARAM_THRUSTER_MAX_FORCE = 0x3021
 FAIL_CHECKSUM = 0x0009
 
 # obc_mode enumeration (srdb/data/parameters.yaml)
@@ -86,7 +90,7 @@ def tc_packet(svc: int, sub: int, app: bytes = b"", seq: int = 0x3FFF,
 
 
 class Stream:
-    """Builds a wire protocol v4 input stream."""
+    """Builds a wire protocol v5 input stream."""
 
     def __init__(self) -> None:
         self.data = b""
@@ -120,6 +124,14 @@ class Stream:
             self.sim_time += dt
             self.sensor(struct.pack("<3fB4fB3fBfhB", 0.0, 0.0, 0.0, 0, *q, 1,
                                     0.0, 0.0, 0.0, 1, self.sim_time, 0, 0))
+
+    def start_burn(self, duration: float, force: tuple[float, float, float]) -> int:
+        """TC(8,1) function 5: burn with force [N] for duration [s]."""
+        return self.tc(8, 1, struct.pack(">HB4f", 5, 16, duration, *force))
+
+    def stop_burn(self) -> int:
+        """TC(8,1) function 6: end any burn."""
+        return self.tc(8, 1, struct.pack(">HB", 6, 0))
 
     def set_pointing(self, q: tuple[float, float, float, float] | None) -> int:
         """TC(8,1) function 4: inertial target q, or back to nadir when None."""

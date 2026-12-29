@@ -128,6 +128,11 @@ target_link_libraries(test_pointing PRIVATE obsw unity m)
 target_compile_options(test_pointing PRIVATE ${TEST_SUPPRESS})
 add_test(NAME pointing COMMAND test_pointing)
 
+add_executable(test_thruster unit/test_thruster.c)
+target_link_libraries(test_thruster PRIVATE obsw unity m)
+target_compile_options(test_thruster PRIVATE ${TEST_SUPPRESS})
+add_test(NAME thruster COMMAND test_thruster)
+
 # Integration
 add_executable(test_tc_pipeline integration/test_tc_pipeline.c)
 target_link_libraries(test_tc_pipeline PRIVATE obsw unity)

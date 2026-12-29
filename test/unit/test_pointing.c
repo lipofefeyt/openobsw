@@ -177,11 +177,11 @@ void test_s8_glue(void)
     uint8_t a[17];
     obsw_pointing_init(&p);
     inertial_args(a, 0.0f, 1.0f, 0.0f, 0.0f);
-    TEST_ASSERT_TRUE(obsw_pointing_s8_check(a, sizeof(a), &p));
+    TEST_ASSERT_EQUAL_HEX16(0, obsw_pointing_s8_check(a, sizeof(a), &p));
     TEST_ASSERT_EQUAL_INT(0, obsw_pointing_s8_set(a, sizeof(a), &p));
     TEST_ASSERT_EQUAL_UINT8(OBSW_POINTING_INERTIAL, p.mode);
     inertial_args(a, 0.0f, 3.0f, 0.0f, 0.0f);
-    TEST_ASSERT_FALSE(obsw_pointing_s8_check(a, sizeof(a), &p));
+    TEST_ASSERT_EQUAL_HEX16(0x0005, obsw_pointing_s8_check(a, sizeof(a), &p));
 }
 
 int main(void)

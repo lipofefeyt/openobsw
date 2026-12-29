@@ -1,4 +1,4 @@
-"""obsw_sim over wire protocol v4: framing, mode gate, services and HK encoding."""
+"""obsw_sim over wire protocol v5: framing, mode gate, services and HK encoding."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import struct
 
 import pytest
 
-from obsw_systest import (REPO, FAIL_CHECKSUM, FAIL_ILLEGAL_APP_DATA, FAIL_ILLEGAL_SUBSVC,
+from obsw_systest import (REPO, ACTUATOR_FMT, PARAM_THRUSTER_MAX_FORCE, FAIL_CHECKSUM, FAIL_ILLEGAL_APP_DATA, FAIL_ILLEGAL_SUBSVC,
                           FAIL_ILLEGAL_SVC, FAIL_MEM_ACCESS, FAIL_MODE_GATED, HK_AOCS,
                           HK_AOCS_POINTING, HK_DHS_OBC, MODE_NOMINAL, MODE_SAFE,
                           PARAM_BDOT_GAIN, PARAM_OBC_TEMPERATURE, PARAM_OBC_UPTIME,
@@ -26,7 +26,7 @@ def test_each_sensor_frame_gives_actuator_frame_and_end_of_tick(run):
     out = run(s)
     order = [k for k, _ in out.events if k in ("act", "eot")]
     assert order == ["act", "eot"] * 3
-    assert all(len(e) == 29 for k, e in out.events if k == "act")
+    assert all(len(e) == struct.calcsize(ACTUATOR_FMT) == 41 for k, e in out.events if k == "act")
 
 
 @pytest.mark.requirement("OBSW-SRS-244")
@@ -359,7 +359,7 @@ def test_commanded_inertial_target_is_tracked_and_reported(run):
     assert mode == INERTIAL
     assert q == pytest.approx(Q_CMD, abs=1e-6)
     assert err == pytest.approx(0.0, abs=1e-3)
-    acts = [struct.unpack("<3f3fBf", a) for k, a in out.events if k == "act"]
+    acts = [struct.unpack(ACTUATOR_FMT, a) for k, a in out.events if k == "act"]
     assert acts[-1][6] == 1  # PD controller
     assert acts[-1][3:6] == pytest.approx((0.0, 0.0, 0.0), abs=1e-6)
 
@@ -405,6 +405,90 @@ def test_leaving_safe_does_not_reuse_the_commanded_target(run):
     mode, *q, _ = struct.unpack(POINTING_HK_FMT, out.hk(HK_AOCS_POINTING)[-1])
     assert mode == NADIR
     assert same_attitude(q, nadir_quat(s.sim_time))
+
+
+# ---- Thruster (#180) ----------------------------------------------------------
+
+def thrust(out):
+    """Thruster force of each actuator frame, in tick order."""
+    return [struct.unpack(ACTUATOR_FMT, a)[8:11] for k, a in out.events if k == "act"]
+
+
+@pytest.mark.requirement("OBSW-SRS-209")
+@pytest.mark.requirement("OBSW-SRS-248")
+def test_burn_gives_the_force_for_its_duration_then_zero(run):
+    s = Stream()
+    s.nominal()
+    burn = s.start_burn(0.5, (0.25, -0.5, 1.0))
+    s.ticks(8, dt=0.1)
+    out = run(s)
+    assert [t.subservice for t in out.s1_for(burn)] == [1, 7]
+    f = thrust(out)
+    assert f[:5] == [pytest.approx((0.25, -0.5, 1.0))] * 5
+    assert f[5:] == [(0.0, 0.0, 0.0)] * 3
+
+
+@pytest.mark.requirement("OBSW-SRS-209")
+def test_stop_burn_zeroes_force_on_the_next_tick(run):
+    s = Stream()
+    s.nominal()
+    s.start_burn(60.0, (0.0, 0.0, 0.5))
+    s.ticks(3)
+    stop = s.stop_burn()
+    s.ticks(3)
+    out = run(s)
+    assert [t.subservice for t in out.s1_for(stop)] == [1, 7]
+    assert [z for _, _, z in thrust(out)] == pytest.approx([0.5] * 3 + [0.0] * 3)
+
+
+@pytest.mark.requirement("OBSW-SRS-209")
+@pytest.mark.parametrize("duration,force", [
+    (0.0, (0.1, 0.0, 0.0)),             # zero duration
+    (-1.0, (0.1, 0.0, 0.0)),            # negative duration
+    (float("nan"), (0.1, 0.0, 0.0)),    # NaN duration
+    (float("inf"), (0.1, 0.0, 0.0)),    # infinite duration
+    (1.0, (1.5, 0.0, 0.0)),             # above thruster_max_force (1 N)
+    (1.0, (0.0, -1.2, 0.0)),            # below -thruster_max_force
+    (1.0, (0.0, 0.0, float("nan"))),    # NaN force
+    (1.0, (float("inf"), 0.0, 0.0)),    # infinite force
+])
+def test_invalid_burn_is_rejected_and_gives_no_force(run, duration, force):
+    s = Stream()
+    s.nominal()
+    bad = s.start_burn(duration, force)
+    s.ticks(3)
+    out = run(s)
+    assert [(t.subservice, t.failure_code) for t in out.s1_for(bad)] == [(2, FAIL_ILLEGAL_APP_DATA)]
+    assert thrust(out) == [(0.0, 0.0, 0.0)] * 3
+
+
+@pytest.mark.requirement("OBSW-SRS-209")
+def test_force_limit_is_set_through_s20(run):
+    s = Stream()
+    s.nominal()
+    s.tc(20, 1, struct.pack(">Hf", PARAM_THRUSTER_MAX_FORCE, 2.0))
+    burn = s.start_burn(0.1, (1.5, 0.0, 0.0))
+    s.ticks(2)
+    out = run(s)
+    assert [t.subservice for t in out.s1_for(burn)] == [1, 7]
+    assert thrust(out)[0] == pytest.approx((1.5, 0.0, 0.0))
+
+
+@pytest.mark.requirement("OBSW-SRS-210")
+def test_burn_refused_outside_nominal_and_ended_by_safe(run):
+    s = Stream()
+    refused = s.start_burn(1.0, (0.1, 0.0, 0.0))  # boot mode, not NOMINAL
+    s.ticks(1)
+    s.nominal()
+    s.start_burn(60.0, (0.1, 0.0, 0.0))
+    s.ticks(2)
+    s.tc(8, 1, struct.pack(">HB", 2, 0))  # to SAFE
+    s.ticks(2)
+    stop = s.stop_burn()                  # stop is accepted in SAFE too
+    out = run(s)
+    assert [(t.subservice, t.failure_code) for t in out.s1_for(refused)] == [(2, FAIL_MODE_GATED)]
+    assert [x for x, _, _ in thrust(out)] == pytest.approx([0.0, 0.1, 0.1, 0.0, 0.0])
+    assert [t.subservice for t in out.s1_for(stop)] == [1, 7]
 
 
 # ---- S3 TC(3,1) --------------------------------------------------------------
@@ -643,9 +727,9 @@ def test_sensor_frame_of_another_length_stops_the_sim(run_process):
     s.sensor(bytes(SENSOR_BODY_V3))   # a v3 sender
     s.ticks(2)
     proc = run_process(s)
-    assert b"(wire protocol v4)" in proc.stderr
+    assert b"(wire protocol v5)" in proc.stderr
     assert proc.returncode == 2
-    assert b"sensor frame of 47 B, wire protocol v4 expects 50 B (v3 sender?)" in proc.stderr
+    assert b"sensor frame of 47 B, wire protocol v5 expects 50 B (v3 sender?)" in proc.stderr
     # The two good ticks were answered; nothing after the rejected frame
     events = parse(proc.stdout).events
     assert [k for k, _ in events if k != "tm"] == ["act", "eot", "act", "eot"]

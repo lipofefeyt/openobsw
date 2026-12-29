@@ -1,4 +1,4 @@
-"""renode/proto.py — Wire protocol v4 helpers for openobsw Renode tests.
+"""renode/proto.py — Wire protocol v5 helpers for openobsw Renode tests.
 
 Usage:
     import proto
@@ -28,7 +28,7 @@ FRAME_TM     = 0x04
 SYNC_EOT     = 0xFF
 
 _SENSOR_FMT = '<fffBffffBfffBfhB'  # 50 bytes LE — obsw_sensor_frame_t (v4)
-_ACTUAT_FMT = '<ffffffBf'         # 29 bytes LE — obsw_actuator_frame_t
+_ACTUAT_FMT = '<ffffffBffff'      # 41 bytes LE — obsw_actuator_frame_t (v5)
 
 APID_DEFAULT = 0x010  # TC destination APID (telecommands.yaml); TM comes from 0x103
 
@@ -88,7 +88,7 @@ def build_sensor(q, omega, t, mag=None, mag_valid=0, st_valid=1, gyro_valid=1,
 
 
 def send_tc(sock, tc_bytes):
-    """Send a TC wrapped in wire protocol v4 type-0x01 frame."""
+    """Send a TC wrapped in wire protocol v5 type-0x01 frame."""
     sock.sendall(bytes([FRAME_TC]) + struct.pack(">H", len(tc_bytes)) + tc_bytes)
 
 
@@ -115,8 +115,8 @@ def recv_tms(sock, wait=1.5, drain_timeout=0.5, bufsize=4096):
 
 
 class ActuatorFrame:
-    """Parsed obsw_actuator_frame_t (29 bytes, little-endian)."""
-    __slots__ = ['mtq', 'rw_torque', 'controller', 'sim_time']
+    """Parsed obsw_actuator_frame_t (41 bytes, little-endian)."""
+    __slots__ = ['mtq', 'rw_torque', 'controller', 'sim_time', 'thrust']
 
     def __init__(self, data):
         v = struct.unpack(_ACTUAT_FMT, data)
@@ -124,6 +124,7 @@ class ActuatorFrame:
         self.rw_torque  = v[3:6]   # reaction wheel torques [N.m]
         self.controller = v[6]     # 0=bdot, 1=PD ADCS
         self.sim_time   = v[7]
+        self.thrust     = v[8:11]  # thruster force [N] (v5)
 
 
 def recv_tick(sock, timeout=8.0):
@@ -170,7 +171,7 @@ def recv_tick(sock, timeout=8.0):
             continue
         payload = raw[i + 3:i + 3 + flen]
         i += 3 + flen
-        if b == FRAME_ACT and len(payload) == 29:
+        if b == FRAME_ACT and len(payload) == struct.calcsize(_ACTUAT_FMT):
             act = ActuatorFrame(payload)
         elif b == FRAME_TM and len(payload) >= 9:
             tms.append((payload[7], payload[8], payload))

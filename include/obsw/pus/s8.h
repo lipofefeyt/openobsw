@@ -36,6 +36,8 @@ extern "C" {
 #define OBSW_S8_FN_REQUEST_SAFE     2U /**< any → SAFE (ground safe command)  */
 #define OBSW_S8_FN_REQUEST_STANDBY  3U /**< any → STANDBY (hibernation)       */
 #define OBSW_S8_FN_SET_POINTING     4U /**< NOMINAL target: nadir or inertial (#175) */
+#define OBSW_S8_FN_START_BURN       5U /**< Thruster burn: duration + force (#180)   */
+#define OBSW_S8_FN_STOP_BURN        6U /**< End any thruster burn (#180)             */
 
 /* ------------------------------------------------------------------ */
 /* Function table                                                      */
@@ -53,9 +55,10 @@ typedef int (*obsw_s8_fn_t)(const uint8_t *args, uint8_t args_len, void *ctx);
 
 /**
  * Optional argument check, run before acceptance.
- * @return false to reject the TC with TM(1,2) 0x0005 without calling fn.
+ * @return 0 to accept, or a TM(1,2) failure code (OBSW_S1_FAIL_*) to reject
+ *         the TC with that code without calling fn.
  */
-typedef bool (*obsw_s8_check_fn_t)(const uint8_t *args, uint8_t args_len, void *ctx);
+typedef uint16_t (*obsw_s8_check_fn_t)(const uint8_t *args, uint8_t args_len, void *ctx);
 
 /** Single entry in the static function table. */
 typedef struct {
@@ -87,7 +90,7 @@ typedef struct {
  * TC(8,1) — perform a function.
  * Looks up function_id in the table and calls the registered function.
  * Emits TM(1,1) acceptance, then TM(1,7) or TM(1,8) on completion. An entry
- * whose check refuses the arguments gets TM(1,2) 0x0005 instead.
+ * whose check refuses the TC gets TM(1,2) with the check's code instead.
  */
 int obsw_s8_perform(const obsw_tc_t *tc, obsw_tc_responder_t respond, void *ctx);
 

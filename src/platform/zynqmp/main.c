@@ -4,7 +4,7 @@
  *
  * Runs the openobsw PUS stack on ZynqMP Cortex-A53 (APU).
  * Uses Cadence UART HAL for I/O (uart0 @ 0xFF000000).
- * Wire protocol v4: type-prefixed frames (same as obsw_sim).
+ * Wire protocol v5: type-prefixed frames (same as obsw_sim).
  */
 
 #include "obsw/hal/io.h"
@@ -29,7 +29,10 @@ extern void obsw_uart_init(void);
 #define OBSW_FRAME_TM       0x04U
 #define OBSW_SYNC_BYTE      0xFFU
 
-/* obsw_sensor_frame_t of wire protocol v4 (sim/sensor_inject.h), 50 B. A frame
+/* obsw_actuator_frame_t of wire protocol v5 (sim/sensor_inject.h), 41 B */
+#define ZYNQMP_ACTUATOR_FRAME_LEN 41U
+
+/* obsw_sensor_frame_t of wire protocol v5 (sim/sensor_inject.h), 50 B. A frame
  * of any other length is ignored: no actuator frame, end-of-tick only. The
  * thermal fields at the end are not used on this target. */
 #define OBSW_SENSOR_FRAME_LEN 50U
@@ -170,7 +173,7 @@ int main(void)
 {
     obsw_uart_init();
 
-    const char *banner = "[OBSW] ZynqMP started (wire protocol v4).\r\n";
+    const char *banner = "[OBSW] ZynqMP started (wire protocol v5).\r\n";
     obsw_uart_ops.write((const uint8_t *)banner,
                         (uint16_t)strlen(banner), obsw_uart_ops.ctx);
 
@@ -314,14 +317,16 @@ int main(void)
                 act[6] = 0.0f;
             }
 
-            uint8_t act_buf[29];
+            /* obsw_actuator_frame_t, v5: 6 floats, controller byte, sim_time,
+             * then thrust x/y/z, zero here (no thruster functions on ZynqMP) */
+            uint8_t act_buf[ZYNQMP_ACTUATOR_FRAME_LEN] = {0};
             uint8_t *q = act_buf;
             for (int i = 0; i < 6; i++) {
                 memcpy(q, &act[i], 4); q += 4;
             }
             *q++ = (uint8_t)act[6];
             memcpy(q, &act[7], 4);
-            write_frame(OBSW_FRAME_ACTUATOR, act_buf, 29);
+            write_frame(OBSW_FRAME_ACTUATOR, act_buf, ZYNQMP_ACTUATOR_FRAME_LEN);
         }
 
         /* Room for any packet the store holds: a smaller buffer would leave

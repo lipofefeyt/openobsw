@@ -2,7 +2,7 @@
  * @file obsw_svf_protocol.c
  * @brief SVF pipe protocol — portable implementation.
  *
- * Implements the SVF wire protocol v4.
+ * Implements the SVF wire protocol v5.
  * Platform I/O provided via svf_io_read/write/flush.
  *
  * No dynamic allocation. No OS dependencies.
